@@ -26,7 +26,37 @@ const createFreshWall = (defaultCenter) => ({
   listLWpcQty: 2,
 });
 
-// Fungsi pembantu hitung ringkasan biaya per dinding
+// Rumus kebutuhan panel per bidang (selaras dengan Calculator.jsx)
+const hitungLembarPresisi = (produk, targetLebarM, targetTinggiM, areaPengurangM2 = 0) => {
+  if (!produk || targetLebarM <= 0 || targetTinggiM <= 0) return 0;
+  const lebarPanelM = produk.dimensi.lebar_cm / 100;
+  const tinggiPanelM = produk.dimensi.tinggi_cm / 100;
+  const luasPerUnit = lebarPanelM * tinggiPanelM;
+
+  const lajurHorizontal = Math.ceil(targetLebarM / lebarPanelM);
+  const TOLERANSI = 0.001;
+  const utuhPerLajur = Math.floor((targetTinggiM + TOLERANSI) / tinggiPanelM);
+  const sisaTinggi = Math.max(targetTinggiM - utuhPerLajur * tinggiPanelM, 0);
+
+  let lembarSambunganAtas = 0;
+  if (sisaTinggi > TOLERANSI) {
+    const potonganPerLembar = Math.max(
+      Math.floor((tinggiPanelM + TOLERANSI) / sisaTinggi),
+      1
+    );
+    lembarSambunganAtas = Math.ceil(lajurHorizontal / potonganPerLembar);
+  }
+
+  const jumlahKotor = lajurHorizontal * utuhPerLajur + lembarSambunganAtas;
+  const penguranganUnit =
+    areaPengurangM2 > 0 && luasPerUnit > 0
+      ? Math.floor(areaPengurangM2 / luasPerUnit)
+      : 0;
+
+  return Math.max(jumlahKotor - penguranganUnit, 0);
+};
+
+// Fungsi pembantu hitung ringkasan biaya per dinding untuk tab Rekap Total
 const computeWallSummary = (w) => {
   const lebarVal = Math.max(Number(w.lebar) || 0, 0);
   const tinggiVal = Math.max(Number(w.tinggi) || 0, 0);
@@ -38,25 +68,38 @@ const computeWallSummary = (w) => {
   }, 0);
   const luasBersih = Math.max(luasKotor - luasBukaan, 0);
 
-  const hitungLembar = (produk, luasTarget) => {
-    if (!produk || luasTarget <= 0) return 0;
-    const luasPerLembar =
-      (produk.dimensi.lebar_cm / 100) * (produk.dimensi.tinggi_cm / 100);
-    return luasPerLembar > 0 ? Math.ceil(luasTarget / luasPerLembar) : 0;
-  };
-
   const items = [];
-  if (w.isMixMode && w.centerProduct) {
+  if (w.isMixMode && w.centerProduct && lebarVal > 0 && tinggiVal > 0) {
     const cw = Math.min(Math.max(Number(w.centerWidth) || 0, 0.1), lebarVal);
     const ch =
       w.mixPattern === 'frame'
         ? Math.min(Math.max(Number(w.centerHeight) || 0, 0.1), tinggiVal)
         : tinggiVal;
-    const luasTengah = Math.min(cw * ch, luasBersih);
-    const luasLuar = Math.max(luasBersih - luasTengah, 0);
 
-    const qtyLuar = hitungLembar(w.selectedProduct, luasLuar);
-    const qtyTengah = hitungLembar(w.centerProduct, luasTengah);
+    const sideWidth = Math.max((lebarVal - cw) / 2, 0);
+    const topBottomHeight =
+      w.mixPattern === 'frame' ? Math.max((tinggiVal - ch) / 2, 0) : 0;
+
+    const qtyTengah = hitungLembarPresisi(w.centerProduct, cw, ch, 0);
+
+    const qtyKiri = hitungLembarPresisi(w.selectedProduct, sideWidth, tinggiVal, 0);
+    const qtyKanan = hitungLembarPresisi(w.selectedProduct, sideWidth, tinggiVal, 0);
+    let totalKotorLuar = qtyKiri + qtyKanan;
+
+    if (w.mixPattern === 'frame') {
+      const qtyAtas = hitungLembarPresisi(w.selectedProduct, cw, topBottomHeight, 0);
+      const qtyBawah = hitungLembarPresisi(w.selectedProduct, cw, topBottomHeight, 0);
+      totalKotorLuar += qtyAtas + qtyBawah;
+    }
+
+    const luasPerUnitLuar =
+      (w.selectedProduct.dimensi.lebar_cm / 100) *
+      (w.selectedProduct.dimensi.tinggi_cm / 100);
+    const penguranganLuar =
+      luasBukaan > 0 && luasPerUnitLuar > 0
+        ? Math.floor(luasBukaan / luasPerUnitLuar)
+        : 0;
+    const qtyLuar = Math.max(totalKotorLuar - penguranganLuar, 0);
 
     if (qtyLuar > 0) {
       items.push({
@@ -87,7 +130,12 @@ const computeWallSummary = (w) => {
       });
     }
   } else {
-    const qtyUtama = hitungLembar(w.selectedProduct, luasBersih);
+    const qtyUtama = hitungLembarPresisi(
+      w.selectedProduct,
+      lebarVal,
+      tinggiVal,
+      luasBukaan
+    );
     items.push({
       kode: w.selectedProduct.kode,
       nama: w.selectedProduct.nama,
@@ -103,16 +151,27 @@ const computeWallSummary = (w) => {
   }
 
   const subtotalMaterial = items.reduce((sum, i) => sum + i.subtotal, 0);
-  const qtyListH = w.useListH ? Math.max(Number(w.listHQty) || 0, 0) : 0;
-  const qtyListL = w.useListLWpc ? Math.max(Number(w.listLWpcQty) || 0, 0) : 0;
 
-  const butuhLemKuning = items.some((i) =>
-    ['UVMarble', 'UVMarbleGold', 'Vinyl'].includes(i.tipe)
-  );
-  const qtyLem = butuhLemKuning && luasBersih > 0 ? Math.ceil(luasBersih / 4) : 0;
+  const hasWpc =
+    w.selectedProduct.tipe === 'WPC' ||
+    (w.isMixMode && w.centerProduct?.tipe === 'WPC');
+  const hasNonWpc =
+    w.selectedProduct.tipe !== 'WPC' ||
+    (w.isMixMode && w.centerProduct?.tipe !== 'WPC');
 
-  const subtotalAksesoris =
-    qtyListH * 65000 + qtyListL * 45000 + qtyLem * 45000;
+  const qtyListH =
+    hasNonWpc && w.useListH ? Math.max(Number(w.listHQty) || 0, 0) : 0;
+  const qtyListL =
+    hasWpc && w.useListLWpc ? Math.max(Number(w.listLWpcQty) || 0, 0) : 0;
+
+  const qtyLem = items.reduce((sum, i) => {
+    if (['UVMarble', 'UVMarbleGold', 'Vinyl'].includes(i.tipe)) {
+      return sum + i.qty;
+    }
+    return sum;
+  }, 0);
+
+  const subtotalAksesoris = qtyListH * 50000 + qtyListL * 40000;
   const totalBiaya = subtotalMaterial + subtotalAksesoris;
 
   return {
@@ -426,13 +485,13 @@ export default function App() {
         />
       ) : (
         /* ══════════════════════════════════════════════════════════════════════
-            TAMPILAN 2: HALAMAN KERJA DINDING AKTIF (SAMA PERSIS DENGAN LAYAR UTAMA)
+            TAMPILAN 2: HALAMAN KERJA DINDING AKTIF
         ══════════════════════════════════════════════════════════════════════ */
         <main className="max-w-7xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-5 flex-1 lg:overflow-hidden">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 lg:gap-6 h-full">
             {/* KOLOM KIRI: NAMA DINDING, SIMULASI RUANGAN & KATALOG PRODUK */}
             <div className="lg:col-span-7 flex flex-col gap-4 sm:gap-5 lg:h-full lg:overflow-y-auto lg:pr-2 pb-2 lg:pb-4">
-              {/* Input Nama Sisi Dinding (Kosong dengan Contoh Penamaan) */}
+              {/* Input Nama Sisi Dinding */}
               <div className="bg-white rounded-2xl border border-stone-200/90 px-3.5 py-2.5 shadow-2xs flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   <span className="text-xs font-bold text-stone-500 shrink-0">
@@ -642,6 +701,9 @@ export default function App() {
             {/* KOLOM KANAN: KALKULATOR, BUKAAN (PINTU/JENDELA) & AKSESORIS LIST */}
             <div className="lg:col-span-5 lg:h-full lg:overflow-y-auto lg:pr-1 pb-8">
               <Calculator
+                walls={walls}
+                activeWallId={activeWall.id}
+                onSelectWallTab={(id) => setActiveTabId(id)}
                 activeProduct={activeWall.selectedProduct}
                 lebar={activeWall.lebar}
                 tinggi={activeWall.tinggi}
