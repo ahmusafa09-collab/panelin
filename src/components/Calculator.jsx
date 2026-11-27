@@ -14,7 +14,6 @@ const getTarifPasang = (tipe) => {
   return 0;
 };
 
-// Rumus Kebutuhan Panel dengan Efisiensi Potongan Sisa Vertikal (> 2,9m)
 const hitungKebutuhan = (produk, targetLebarM, targetTinggiM, areaPengurangM2 = 0) => {
   if (!produk || targetLebarM <= 0 || targetTinggiM <= 0) {
     return { jumlah: 0, totalHarga: 0, totalPasang: 0 };
@@ -52,7 +51,6 @@ const hitungKebutuhan = (produk, targetLebarM, targetTinggiM, areaPengurangM2 = 
   return { jumlah, totalHarga, totalPasang };
 };
 
-// Kalkulasi Lengkap 1 Sisi Dinding (Dipakai untuk Dinding Aktif maupun Agregasi Multi-Dinding)
 const calculateWallDetail = (w) => {
   const prod = w.selectedProduct;
   if (!prod) {
@@ -273,8 +271,19 @@ export default function Calculator({
   if (!activeProduct) return null;
 
   const [includeInstall, setIncludeInstall] = useState(false);
-  // 'all' = Gabungan seluruh dinding | 'current' = Dinding aktif saja
   const [summaryScope, setSummaryScope] = useState('all');
+  const [openSectionOpenings, setOpenSectionOpenings] = useState(openings.length > 0);
+  const [openSectionTrim, setOpenSectionTrim] = useState(
+    Boolean(useListH || useListLWpc)
+  );
+
+  useEffect(() => {
+    if (openings.length > 0) setOpenSectionOpenings(true);
+  }, [openings.length]);
+
+  useEffect(() => {
+    if (useListH || useListLWpc) setOpenSectionTrim(true);
+  }, [useListH, useListLWpc]);
 
   const hasMultipleWalls = walls.length > 1;
   const isCombinedScope = hasMultipleWalls && summaryScope === 'all';
@@ -327,7 +336,6 @@ export default function Calculator({
     if (!hasNonWpc) onToggleListH(false);
   }, [hasWpc, hasNonWpc]);
 
-  // Rincian Dinding Aktif Saat Ini
   const currentCalc = useMemo(
     () =>
       calculateWallDetail({
@@ -364,7 +372,6 @@ export default function Calculator({
     ]
   );
 
-  // Agregasi Seluruh Dinding (Jika walls >= 2)
   const combinedCalc = useMemo(() => {
     if (!hasMultipleWalls) return null;
 
@@ -436,7 +443,6 @@ export default function Calculator({
     };
   }, [hasMultipleWalls, walls, activeWallId, currentCalc]);
 
-  // Nilai yang ditayangkan di kartu hitam berdasarkan scope ('all' vs 'current')
   const displayTotalBahan = isCombinedScope
     ? combinedCalc.totalBahanPanel
     : currentCalc.totalBahanPanel;
@@ -528,7 +534,6 @@ export default function Calculator({
       return;
     }
 
-    // Format WhatsApp 1 Dinding
     const infoBukaan =
       openings.length > 0
         ? `• Bukaan (${openings
@@ -608,8 +613,8 @@ export default function Calculator({
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-stone-200/90 shadow-xs overflow-hidden">
-      <div className="p-4 sm:p-5 border-b border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-stone-50/70">
+    <div className="bg-white rounded-2xl border border-stone-200/80 shadow-[0_4px_20px_-6px_rgba(20,20,19,0.06)] overflow-hidden">
+      <div className="p-4 sm:p-5 border-b border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#F8F7F4]/80">
         <div>
           <h2 className="text-base font-bold text-stone-900">Estimasi & RAB</h2>
           <p className="text-xs text-stone-500">
@@ -617,13 +622,13 @@ export default function Calculator({
           </p>
         </div>
 
-        <div className="grid grid-cols-2 rounded-xl bg-stone-200/90 p-1 w-full sm:w-auto gap-1">
+        <div className="grid grid-cols-2 rounded-xl bg-[#EFECE6] p-1 w-full sm:w-auto gap-1 border border-stone-200/70">
           <button
             type="button"
             onClick={() => onToggleMixMode(false)}
-            className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`min-h-[42px] px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
               !isMixMode
-                ? 'bg-stone-900 text-amber-300 shadow-xs'
+                ? 'bg-[#141413] text-[#E8C384] shadow-2xs'
                 : 'text-stone-600 hover:text-stone-900'
             }`}
           >
@@ -642,9 +647,9 @@ export default function Calculator({
           <button
             type="button"
             onClick={() => onToggleMixMode(true)}
-            className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`min-h-[42px] px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
               isMixMode
-                ? 'bg-amber-500 text-stone-950 shadow-xs'
+                ? 'bg-[#D4A359] text-stone-950 shadow-2xs'
                 : 'text-stone-700 hover:text-stone-950'
             }`}
           >
@@ -664,17 +669,17 @@ export default function Calculator({
         </div>
       </div>
 
-      <div className="p-4 sm:p-5 flex flex-col gap-6">
+      <div className="p-4 sm:p-5 flex flex-col gap-5">
         {/* ── BAGIAN 1: PILIHAN MATERIAL ── */}
         {!isMixMode ? (
-          <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-stone-50 border border-stone-200">
+          <div className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-[#F8F7F4] border border-stone-200/80">
             <img
               src={activeProduct.gambar2D}
               alt={activeProduct.motif}
-              className="w-16 h-16 rounded-lg object-cover border border-stone-300 shrink-0"
+              className="w-16 h-16 rounded-xl object-cover border border-stone-300 shrink-0"
             />
             <div className="min-w-0 flex-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
                 {activeProduct.kategori}
               </span>
               <h3 className="text-sm font-bold text-stone-900 truncate">
@@ -698,7 +703,7 @@ export default function Calculator({
                 type="button"
                 onClick={onSwapMixProducts}
                 title="Tukar Posisi Bingkai & Tengah"
-                className="min-h-[40px] px-3 py-1.5 text-xs font-bold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-xl transition cursor-pointer shrink-0 flex items-center gap-1.5"
+                className="min-h-[38px] px-3 py-1.5 text-xs font-bold text-amber-950 bg-amber-100 hover:bg-amber-200 border border-[#D4A359] rounded-xl transition cursor-pointer shrink-0 flex items-center gap-1.5"
               >
                 <svg
                   className="w-3.5 h-3.5 shrink-0"
@@ -712,7 +717,7 @@ export default function Calculator({
                   <path d="M7 16V4m0 0L3 8m4-4l4 4" />
                   <path d="M17 8v12m0 0l4-4m-4 4l-4-4" />
                 </svg>
-                <span>Tukar Posisi</span>
+                <span>Tukar</span>
               </button>
             </div>
 
@@ -720,10 +725,10 @@ export default function Calculator({
               <button
                 type="button"
                 onClick={() => onActiveMixSlotChange('outer')}
-                className={`min-h-[76px] text-left p-3 rounded-xl border-2 transition cursor-pointer relative ${
+                className={`min-h-[76px] text-left p-3 rounded-2xl border-2 transition cursor-pointer relative ${
                   activeMixSlot === 'outer'
-                    ? 'border-amber-500 bg-amber-50/60 shadow-xs'
-                    : 'border-stone-200 bg-stone-50/60 hover:border-stone-300'
+                    ? 'border-[#D4A359] bg-amber-50/60 shadow-2xs'
+                    : 'border-stone-200 bg-[#F8F7F4] hover:border-stone-300'
                 }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
@@ -731,7 +736,7 @@ export default function Calculator({
                     Bingkai Luar
                   </span>
                   {activeMixSlot === 'outer' && (
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500 text-stone-950">
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#D4A359] text-stone-950">
                       Aktif
                     </span>
                   )}
@@ -756,10 +761,10 @@ export default function Calculator({
               <button
                 type="button"
                 onClick={() => onActiveMixSlotChange('center')}
-                className={`min-h-[76px] text-left p-3 rounded-xl border-2 transition cursor-pointer relative ${
+                className={`min-h-[76px] text-left p-3 rounded-2xl border-2 transition cursor-pointer relative ${
                   activeMixSlot === 'center'
-                    ? 'border-amber-500 bg-amber-50/60 shadow-xs'
-                    : 'border-stone-200 bg-stone-50/60 hover:border-stone-300'
+                    ? 'border-[#D4A359] bg-amber-50/60 shadow-2xs'
+                    : 'border-stone-200 bg-[#F8F7F4] hover:border-stone-300'
                 }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
@@ -767,7 +772,7 @@ export default function Calculator({
                     Fokus Tengah
                   </span>
                   {activeMixSlot === 'center' && (
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500 text-stone-950">
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#D4A359] text-stone-950">
                       Aktif
                     </span>
                   )}
@@ -798,15 +803,15 @@ export default function Calculator({
                 <button
                   type="button"
                   onClick={() => onMixPatternChange('wings')}
-                  className={`min-h-[58px] flex items-center gap-2.5 p-3 rounded-xl border text-left transition cursor-pointer ${
+                  className={`min-h-[56px] flex items-center gap-2.5 p-3 rounded-xl border text-left transition cursor-pointer ${
                     mixPattern === 'wings'
-                      ? 'border-stone-900 bg-stone-900 text-white shadow-xs'
+                      ? 'border-[#141413] bg-[#141413] text-white shadow-2xs'
                       : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
                   }`}
                 >
                   <div className="w-8 h-7 rounded border border-current/30 flex overflow-hidden shrink-0">
                     <div className="w-1/4 h-full bg-current opacity-35" />
-                    <div className="w-2/4 h-full bg-amber-400" />
+                    <div className="w-2/4 h-full bg-[#D4A359]" />
                     <div className="w-1/4 h-full bg-current opacity-35" />
                   </div>
                   <div>
@@ -818,14 +823,14 @@ export default function Calculator({
                 <button
                   type="button"
                   onClick={() => onMixPatternChange('frame')}
-                  className={`min-h-[58px] flex items-center gap-2.5 p-3 rounded-xl border text-left transition cursor-pointer ${
+                  className={`min-h-[56px] flex items-center gap-2.5 p-3 rounded-xl border text-left transition cursor-pointer ${
                     mixPattern === 'frame'
-                      ? 'border-stone-900 bg-stone-900 text-white shadow-xs'
+                      ? 'border-[#141413] bg-[#141413] text-white shadow-2xs'
                       : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
                   }`}
                 >
                   <div className="w-8 h-7 rounded border border-current/30 p-1 flex items-center justify-center bg-current/15 shrink-0">
-                    <div className="w-full h-full bg-amber-400 rounded-[2px]" />
+                    <div className="w-full h-full bg-[#D4A359] rounded-[2px]" />
                   </div>
                   <div>
                     <p className="text-xs font-bold leading-tight">Bingkai 4 Sisi</p>
@@ -835,7 +840,7 @@ export default function Calculator({
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200/90 flex flex-col gap-3">
+            <div className="p-3.5 rounded-2xl bg-[#F8F7F4] border border-stone-200/80 flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">
                 <label className="text-xs font-bold text-stone-800">
                   Lebar Panel Tengah (m)
@@ -846,9 +851,9 @@ export default function Calculator({
                       key={preset}
                       type="button"
                       onClick={() => onCenterWidthChange(preset)}
-                      className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer transition ${
+                      className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer transition ${
                         Number(centerWidth) === preset
-                          ? 'bg-amber-500 text-stone-950 border-amber-500'
+                          ? 'bg-[#D4A359] text-stone-950 border-[#D4A359]'
                           : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-100'
                       }`}
                     >
@@ -865,7 +870,7 @@ export default function Calculator({
                 max={lebarValid || 20}
                 value={centerWidth}
                 onChange={(e) => onCenterWidthChange(e.target.value)}
-                className="w-full min-h-[44px] text-sm font-bold bg-white border border-stone-300 rounded-xl px-3.5 py-2 focus:outline-none focus:border-amber-500"
+                className="w-full min-h-[42px] text-sm font-bold bg-white border border-stone-300 rounded-xl px-3.5 py-2 focus:outline-none focus:border-[#D4A359]"
               />
 
               {isFrameMode && (
@@ -880,7 +885,7 @@ export default function Calculator({
                     max={tinggiValid || 10}
                     value={centerHeight}
                     onChange={(e) => onCenterHeightChange(e.target.value)}
-                    className="w-full min-h-[44px] text-sm font-bold bg-white border border-stone-300 rounded-xl px-3.5 py-2 focus:outline-none focus:border-amber-500"
+                    className="w-full min-h-[42px] text-sm font-bold bg-white border border-stone-300 rounded-xl px-3.5 py-2 focus:outline-none focus:border-[#D4A359]"
                   />
                 </div>
               )}
@@ -909,7 +914,7 @@ export default function Calculator({
                 min="0.1"
                 value={lebar}
                 onChange={(e) => onLebarChange(e.target.value)}
-                className="w-full min-h-[46px] text-sm font-bold bg-stone-50 border border-stone-300 rounded-xl px-3.5 py-2 focus:outline-none focus:border-amber-500 focus:bg-white transition"
+                className="w-full min-h-[44px] text-sm font-bold bg-[#F8F7F4] border border-stone-300 rounded-xl px-3.5 py-2 focus:outline-none focus:border-[#D4A359] focus:bg-white transition"
               />
             </div>
             <div>
@@ -922,341 +927,333 @@ export default function Calculator({
                 min="0.1"
                 value={tinggi}
                 onChange={(e) => onTinggiChange(e.target.value)}
-                className="w-full min-h-[46px] text-sm font-bold bg-stone-50 border border-stone-300 rounded-xl px-3.5 py-2 focus:outline-none focus:border-amber-500 focus:bg-white transition"
+                className="w-full min-h-[44px] text-sm font-bold bg-[#F8F7F4] border border-stone-300 rounded-xl px-3.5 py-2 focus:outline-none focus:border-[#D4A359] focus:bg-white transition"
               />
             </div>
           </div>
         </div>
 
-        {/* ── BAGIAN 3: BUKAAN DINDING (PINTU / JENDELA) ── */}
-        <div className="border-t border-stone-200 pt-5">
-          <div className="flex flex-col gap-2.5 mb-3">
+        {/* ── BAGIAN 3 (ACCORDION): BUKAAN DINDING (PINTU / JENDELA) ── */}
+        <div className="rounded-2xl border border-stone-200/90 bg-[#F8F7F4]/60 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setOpenSectionOpenings((prev) => !prev)}
+            className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-stone-100/70 transition"
+          >
             <div>
-              <span className="text-xs font-bold text-stone-800 block">
-                Bukaan Dinding — Pintu atau Jendela (Opsional)
+              <span className="text-xs font-bold text-stone-800 flex items-center gap-2">
+                <span>Bukaan Dinding (Pintu / Jendela)</span>
+                {openings.length > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#141413] text-[#E8C384]">
+                    {openings.length} aktif
+                  </span>
+                )}
               </span>
-              <span className="text-xs text-stone-500">
-                Tambahkan jika dinding memiliki area kosong agar estimasi bahan tidak berlebih
+              <span className="text-[11px] text-stone-500 block mt-0.5">
+                Kurangi area pintu atau jendela agar bahan tidak berlebih
               </span>
             </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => onAddOpening('Pintu')}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 active:bg-amber-200 text-amber-950 text-xs font-bold border border-amber-300 transition cursor-pointer flex items-center justify-center gap-2 shadow-2xs"
-              >
-                <svg
-                  className="w-4 h-4 text-amber-700 shrink-0"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16" />
-                  <path d="M3 21h18" />
-                  <circle cx="15" cy="12" r="1" fill="currentColor" />
-                </svg>
-                <span>+ Tambah Pintu</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onAddOpening('Jendela')}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 active:bg-sky-200 text-sky-950 text-xs font-bold border border-sky-200 transition cursor-pointer flex items-center justify-center gap-2 shadow-2xs"
-              >
-                <svg
-                  className="w-4 h-4 text-sky-700 shrink-0"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <rect x="4" y="4" width="16" height="16" rx="2" />
-                  <path d="M12 4v16" />
-                  <path d="M4 12h16" />
-                </svg>
-                <span>+ Tambah Jendela</span>
-              </button>
-            </div>
-          </div>
-
-          {openings.length > 0 && (
-            <div className="flex flex-col gap-3 mt-3">
-              {openings.map((item, idx) => (
-                <div
-                  key={item.id}
-                  className="p-3.5 rounded-xl bg-stone-50 border border-stone-200 flex flex-col gap-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-stone-900 text-amber-300">
-                        #{idx + 1}
-                      </span>
-                      <input
-                        type="text"
-                        value={item.nama}
-                        onChange={(e) =>
-                          onUpdateOpening(item.id, 'nama', e.target.value)
-                        }
-                        aria-label="Nama bukaan"
-                        className="text-sm font-bold text-stone-900 bg-white border border-stone-300 rounded-lg px-2.5 py-1 focus:border-amber-500 focus:outline-none w-32"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onRemoveOpening(item.id)}
-                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 text-xs font-bold cursor-pointer transition flex items-center gap-1.5"
-                    >
-                      <svg
-                        className="w-3.5 h-3.5 shrink-0"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path d="M3 6h18" />
-                        <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                      </svg>
-                      <span>Hapus</span>
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 text-xs">
-                    <div>
-                      <label className="text-xs font-medium text-stone-600 block mb-1">
-                        Lebar Bukaan (m)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0.1"
-                        value={item.lebar}
-                        onChange={(e) =>
-                          onUpdateOpening(item.id, 'lebar', e.target.value)
-                        }
-                        className="w-full min-h-[42px] bg-white border border-stone-300 rounded-xl px-3 py-1.5 font-bold text-stone-900"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs font-medium text-stone-600 block mb-1">
-                        Tinggi Bukaan (m)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0.1"
-                        value={item.tinggi}
-                        onChange={(e) =>
-                          onUpdateOpening(item.id, 'tinggi', e.target.value)
-                        }
-                        className="w-full min-h-[42px] bg-white border border-stone-300 rounded-xl px-3 py-1.5 font-bold text-stone-900"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs font-medium text-stone-600 block mb-1">
-                        Jarak dari Tepi Kiri (m)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        value={item.jarakKiri}
-                        onChange={(e) =>
-                          onUpdateOpening(item.id, 'jarakKiri', e.target.value)
-                        }
-                        className="w-full min-h-[42px] bg-white border border-stone-300 rounded-xl px-3 py-1.5 font-bold text-stone-900"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs font-medium text-stone-600 block mb-1">
-                        Tinggi dari Lantai (m)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        value={item.jarakBawah}
-                        onChange={(e) =>
-                          onUpdateOpening(item.id, 'jarakBawah', e.target.value)
-                        }
-                        className="w-full min-h-[42px] bg-white border border-stone-300 rounded-xl px-3 py-1.5 font-bold text-stone-900"
-                      />
-                      <span className="text-[10px] text-stone-400 mt-0.5 block">
-                        Isi 0 jika menempel lantai
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* ── BAGIAN 4: AKSESORIS LIST PENUTUP SAMBUNGAN / SUDUT ── */}
-        <div className="border-t border-stone-200 pt-5 flex flex-col gap-3">
-          <div>
-            <span className="text-xs font-bold text-stone-800 block">
-              Aksesoris List — Penutup Sambungan / Siku (Opsional)
+            <span className="text-xs font-bold text-stone-500 shrink-0">
+              {openSectionOpenings ? '▲' : '▼'}
             </span>
-            <span className="text-xs text-stone-500">
-              {butuhSambunganAtas
-                ? 'Disarankan: Tinggi dinding > 2,9m membutuhkan list sambungan'
-                : 'Aktifkan untuk melihat simulasi garis list langsung pada dinding'}
-            </span>
-          </div>
+          </button>
 
-          {hasNonWpc && (
-            <div
-              className={`p-3.5 rounded-xl border transition-all duration-300 ${
-                useListH
-                  ? 'border-amber-400 bg-amber-50/40 shadow-2xs'
-                  : 'border-stone-200 bg-stone-50/70'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-bold text-stone-900">
-                    List Transisi / List H (290 cm)
-                  </p>
-                  <p className="text-[11px] text-stone-500">
-                    Untuk Wallboard & RFP · Rp 50.000 / batang
-                  </p>
-                </div>
+          {openSectionOpenings && (
+            <div className="px-4 pb-4 pt-2 border-t border-stone-200/70 flex flex-col gap-3">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
-                  onClick={() => onToggleListH((prev) => !prev)}
-                  className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                    useListH
-                      ? 'bg-stone-900 text-amber-300 border-stone-900'
-                      : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-100'
-                  }`}
+                  onClick={() => onAddOpening('Pintu')}
+                  className="min-h-[42px] px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs font-bold border border-[#D4A359]/60 transition cursor-pointer flex items-center justify-center gap-2"
                 >
-                  {useListH ? '✓ Dipakai' : '+ Tambahkan'}
+                  <span>+ Tambah Pintu</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onAddOpening('Jendela')}
+                  className="min-h-[42px] px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-950 text-xs font-bold border border-sky-200 transition cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <span>+ Tambah Jendela</span>
                 </button>
               </div>
 
-              {useListH && (
-                <div className="mt-3 pt-3 border-t border-amber-200/70 flex flex-col gap-3">
-                  <div>
-                    <span className="text-[11px] font-semibold text-stone-700 block mb-1.5">
-                      Pilih Warna List (Langsung Tampil di Preview):
-                    </span>
-                    <div className="grid grid-cols-3 gap-2">
-                      {[
-                        { nama: 'Gold', dot: 'bg-amber-400 border-amber-600' },
-                        { nama: 'Rosegold', dot: 'bg-rose-300 border-rose-500' },
-                        { nama: 'Hitam', dot: 'bg-stone-900 border-stone-950' },
-                      ].map((warna) => (
-                        <button
-                          key={warna.nama}
-                          type="button"
-                          onClick={() => onListHColorChange(warna.nama)}
-                          className={`min-h-[40px] px-2.5 py-1.5 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition ${
-                            listHColor === warna.nama
-                              ? 'bg-stone-900 text-white border-stone-900 shadow-2xs'
-                              : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-100'
-                          }`}
-                        >
-                          <span
-                            className={`w-3 h-3 rounded-full border ${warna.dot}`}
+              {openings.length > 0 && (
+                <div className="flex flex-col gap-3">
+                  {openings.map((item, idx) => (
+                    <div
+                      key={item.id}
+                      className="p-3.5 rounded-xl bg-white border border-stone-200 flex flex-col gap-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-[#141413] text-[#E8C384]">
+                            #{idx + 1}
+                          </span>
+                          <input
+                            type="text"
+                            value={item.nama}
+                            onChange={(e) =>
+                              onUpdateOpening(item.id, 'nama', e.target.value)
+                            }
+                            aria-label="Nama bukaan"
+                            className="text-sm font-bold text-stone-900 bg-[#F8F7F4] border border-stone-300 rounded-lg px-2.5 py-1 focus:border-[#D4A359] focus:outline-none w-32"
                           />
-                          <span>{warna.nama}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onRemoveOpening(item.id)}
+                          className="min-h-[34px] px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 text-xs font-bold cursor-pointer transition"
+                        >
+                          Hapus
                         </button>
-                      ))}
-                    </div>
-                  </div>
+                      </div>
 
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-stone-700">
-                      Jumlah (Saran: {saranQtyListH} btg)
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onListHQtyChange((q) => Math.max(q - 1, 1))}
-                        className="w-10 h-10 rounded-lg bg-white border border-stone-300 font-bold text-stone-800 hover:bg-stone-100 cursor-pointer"
-                      >
-                        −
-                      </button>
-                      <span className="w-8 text-center text-sm font-bold text-stone-900">
-                        {listHQty}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onListHQtyChange((q) => q + 1)}
-                        className="w-10 h-10 rounded-lg bg-white border border-stone-300 font-bold text-stone-800 hover:bg-stone-100 cursor-pointer"
-                      >
-                        +
-                      </button>
+                      <div className="grid grid-cols-2 gap-2.5 text-xs">
+                        <div>
+                          <label className="text-[11px] font-medium text-stone-600 block mb-1">
+                            Lebar Bukaan (m)
+                          </label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0.1"
+                            value={item.lebar}
+                            onChange={(e) =>
+                              onUpdateOpening(item.id, 'lebar', e.target.value)
+                            }
+                            className="w-full min-h-[40px] bg-[#F8F7F4] border border-stone-300 rounded-xl px-3 py-1.5 font-bold text-stone-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-medium text-stone-600 block mb-1">
+                            Tinggi Bukaan (m)
+                          </label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0.1"
+                            value={item.tinggi}
+                            onChange={(e) =>
+                              onUpdateOpening(item.id, 'tinggi', e.target.value)
+                            }
+                            className="w-full min-h-[40px] bg-[#F8F7F4] border border-stone-300 rounded-xl px-3 py-1.5 font-bold text-stone-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-medium text-stone-600 block mb-1">
+                            Jarak dari Kiri (m)
+                          </label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            value={item.jarakKiri}
+                            onChange={(e) =>
+                              onUpdateOpening(item.id, 'jarakKiri', e.target.value)
+                            }
+                            className="w-full min-h-[40px] bg-[#F8F7F4] border border-stone-300 rounded-xl px-3 py-1.5 font-bold text-stone-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-medium text-stone-600 block mb-1">
+                            Tinggi dari Lantai (m)
+                          </label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            value={item.jarakBawah}
+                            onChange={(e) =>
+                              onUpdateOpening(item.id, 'jarakBawah', e.target.value)
+                            }
+                            className="w-full min-h-[40px] bg-[#F8F7F4] border border-stone-300 rounded-xl px-3 py-1.5 font-bold text-stone-900"
+                          />
+                        </div>
+                      </div>
                     </div>
-                  </div>
+                  ))}
                 </div>
               )}
             </div>
           )}
+        </div>
 
-          {hasWpc && (
-            <div
-              className={`p-3.5 rounded-xl border transition-all duration-300 ${
-                useListLWpc
-                  ? 'border-amber-400 bg-amber-50/40 shadow-2xs'
-                  : 'border-stone-200 bg-stone-50/70'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-bold text-stone-900">
-                    List L / Siku WPC (290 cm)
-                  </p>
-                  <p className="text-[11px] text-stone-500">
-                    Warna senada motif WPC · Rp 40.000 / batang
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onToggleListLWpc((prev) => !prev)}
-                  className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                    useListLWpc
-                      ? 'bg-stone-900 text-amber-300 border-stone-900'
-                      : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-100'
+        {/* ── BAGIAN 4 (ACCORDION): AKSESORIS LIST PENUTUP SAMBUNGAN / SUDUT ── */}
+        <div className="rounded-2xl border border-stone-200/90 bg-[#F8F7F4]/60 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setOpenSectionTrim((prev) => !prev)}
+            className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-stone-100/70 transition"
+          >
+            <div>
+              <span className="text-xs font-bold text-stone-800 flex items-center gap-2">
+                <span>Aksesoris List (Sambungan / Siku)</span>
+                {(useListH || useListLWpc) && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D4A359] text-stone-950">
+                    Dipakai
+                  </span>
+                )}
+              </span>
+              <span className="text-[11px] text-stone-500 block mt-0.5">
+                {butuhSambunganAtas
+                  ? 'Disarankan: Tinggi dinding > 2,9m membutuhkan list sambungan'
+                  : 'List Transisi H (Gold/Rosegold/Hitam) atau List Siku L WPC'}
+              </span>
+            </div>
+            <span className="text-xs font-bold text-stone-500 shrink-0">
+              {openSectionTrim ? '▲' : '▼'}
+            </span>
+          </button>
+
+          {openSectionTrim && (
+            <div className="px-4 pb-4 pt-2 border-t border-stone-200/70 flex flex-col gap-3">
+              {hasNonWpc && (
+                <div
+                  className={`p-3.5 rounded-xl border transition-all duration-300 ${
+                    useListH
+                      ? 'border-[#D4A359] bg-amber-50/50'
+                      : 'border-stone-200 bg-white'
                   }`}
                 >
-                  {useListLWpc ? '✓ Dipakai' : '+ Tambahkan'}
-                </button>
-              </div>
-
-              {useListLWpc && (
-                <div className="mt-3 pt-3 border-t border-amber-200/70 flex items-center justify-between">
-                  <span className="text-xs font-medium text-stone-700">
-                    Jumlah (Saran tepi: {saranQtyListLWpc} btg)
-                  </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-stone-900">
+                        List Transisi / List H (290 cm)
+                      </p>
+                      <p className="text-[11px] text-stone-500">
+                        Untuk Wallboard & RFP · Rp 50.000 / batang
+                      </p>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => onListLWpcQtyChange((q) => Math.max(q - 1, 1))}
-                      className="w-10 h-10 rounded-lg bg-white border border-stone-300 font-bold text-stone-800 hover:bg-stone-100 cursor-pointer"
+                      onClick={() => onToggleListH((prev) => !prev)}
+                      className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                        useListH
+                          ? 'bg-[#141413] text-[#E8C384] border-[#141413]'
+                          : 'bg-[#F8F7F4] text-stone-700 border-stone-300 hover:bg-stone-100'
+                      }`}
                     >
-                      −
-                    </button>
-                    <span className="w-8 text-center text-sm font-bold text-stone-900">
-                      {listLWpcQty}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onListLWpcQtyChange((q) => q + 1)}
-                      className="w-10 h-10 rounded-lg bg-white border border-stone-300 font-bold text-stone-800 hover:bg-stone-100 cursor-pointer"
-                    >
-                      +
+                      {useListH ? '✓ Dipakai' : '+ Tambahkan'}
                     </button>
                   </div>
+
+                  {useListH && (
+                    <div className="mt-3 pt-3 border-t border-amber-200/70 flex flex-col gap-3">
+                      <div>
+                        <span className="text-[11px] font-semibold text-stone-700 block mb-1.5">
+                          Pilih Warna List:
+                        </span>
+                        <div className="grid grid-cols-3 gap-2">
+                          {[
+                            { nama: 'Gold', dot: 'bg-amber-400 border-amber-600' },
+                            { nama: 'Rosegold', dot: 'bg-rose-300 border-rose-500' },
+                            { nama: 'Hitam', dot: 'bg-stone-900 border-stone-950' },
+                          ].map((warna) => (
+                            <button
+                              key={warna.nama}
+                              type="button"
+                              onClick={() => onListHColorChange(warna.nama)}
+                              className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                                listHColor === warna.nama
+                                  ? 'bg-[#141413] text-white border-[#141413]'
+                                  : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-100'
+                              }`}
+                            >
+                              <span
+                                className={`w-3 h-3 rounded-full border ${warna.dot}`}
+                              />
+                              <span>{warna.nama}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium text-stone-700">
+                          Jumlah (Saran: {saranQtyListH} btg)
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onListHQtyChange((q) => Math.max(q - 1, 1))}
+                            className="w-9 h-9 rounded-lg bg-white border border-stone-300 font-bold text-stone-800 hover:bg-stone-100 cursor-pointer"
+                          >
+                            −
+                          </button>
+                          <span className="w-8 text-center text-sm font-bold text-stone-900">
+                            {listHQty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onListHQtyChange((q) => q + 1)}
+                            className="w-9 h-9 rounded-lg bg-white border border-stone-300 font-bold text-stone-800 hover:bg-stone-100 cursor-pointer"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {hasWpc && (
+                <div
+                  className={`p-3.5 rounded-xl border transition-all duration-300 ${
+                    useListLWpc
+                      ? 'border-[#D4A359] bg-amber-50/50'
+                      : 'border-stone-200 bg-white'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-stone-900">
+                        List L / Siku WPC (290 cm)
+                      </p>
+                      <p className="text-[11px] text-stone-500">
+                        Warna senada motif WPC · Rp 40.000 / batang
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onToggleListLWpc((prev) => !prev)}
+                      className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                        useListLWpc
+                          ? 'bg-[#141413] text-[#E8C384] border-[#141413]'
+                          : 'bg-[#F8F7F4] text-stone-700 border-stone-300 hover:bg-stone-100'
+                      }`}
+                    >
+                      {useListLWpc ? '✓ Dipakai' : '+ Tambahkan'}
+                    </button>
+                  </div>
+
+                  {useListLWpc && (
+                    <div className="mt-3 pt-3 border-t border-amber-200/70 flex items-center justify-between">
+                      <span className="text-xs font-medium text-stone-700">
+                        Jumlah (Saran tepi: {saranQtyListLWpc} btg)
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onListLWpcQtyChange((q) => Math.max(q - 1, 1))}
+                          className="w-9 h-9 rounded-lg bg-white border border-stone-300 font-bold text-stone-800 hover:bg-stone-100 cursor-pointer"
+                        >
+                          −
+                        </button>
+                        <span className="w-8 text-center text-sm font-bold text-stone-900">
+                          {listLWpcQty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onListLWpcQtyChange((q) => q + 1)}
+                          className="w-9 h-9 rounded-lg bg-white border border-stone-300 font-bold text-stone-800 hover:bg-stone-100 cursor-pointer"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1264,18 +1261,18 @@ export default function Calculator({
         </div>
 
         {/* ── BAGIAN 5: OPSI PEMBELIAN ── */}
-        <div className="border-t border-stone-200 pt-5">
-          <span className="text-xs font-bold text-stone-800 block mb-2.5">
+        <div>
+          <span className="text-xs font-bold text-stone-800 block mb-2">
             Opsi Layanan Pemasangan
           </span>
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={() => setIncludeInstall(false)}
-              className={`min-h-[54px] p-3 rounded-xl border text-left transition cursor-pointer ${
+              className={`min-h-[52px] p-3 rounded-xl border text-left transition cursor-pointer ${
                 !includeInstall
-                  ? 'border-stone-900 bg-stone-900 text-white shadow-xs'
-                  : 'border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100'
+                  ? 'border-[#141413] bg-[#141413] text-white shadow-2xs'
+                  : 'border-stone-200 bg-[#F8F7F4] text-stone-700 hover:bg-stone-100'
               }`}
             >
               <p className="text-xs font-bold">Beli Bahan Saja</p>
@@ -1285,10 +1282,10 @@ export default function Calculator({
             <button
               type="button"
               onClick={() => setIncludeInstall(true)}
-              className={`min-h-[54px] p-3 rounded-xl border text-left transition cursor-pointer ${
+              className={`min-h-[52px] p-3 rounded-xl border text-left transition cursor-pointer ${
                 includeInstall
-                  ? 'border-amber-500 bg-amber-500 text-stone-950 shadow-xs'
-                  : 'border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100'
+                  ? 'border-[#D4A359] bg-[#D4A359] text-stone-950 shadow-2xs'
+                  : 'border-stone-200 bg-[#F8F7F4] text-stone-700 hover:bg-stone-100'
               }`}
             >
               <p className="text-xs font-bold">+ Jasa Pasang Toko</p>
@@ -1299,9 +1296,8 @@ export default function Calculator({
           </div>
         </div>
 
-        {/* ── BAGIAN 6: BLOK TERPADU RINCIAN KEBUTUHAN & TOTAL RAB (MULTI-DINDING) ── */}
-        <div className="rounded-2xl bg-stone-950 text-stone-100 p-4 sm:p-5 flex flex-col gap-3.5 shadow-inner">
-          {/* Toggle Scope: Gabungan Semua Dinding vs Dinding Aktif Saja (Jika > 1 Dinding) */}
+        {/* ── BAGIAN 6: BLOK TERPADU RINCIAN KEBUTUHAN & TOTAL RAB ── */}
+        <div className="rounded-2xl bg-[#141413] text-stone-100 p-4 sm:p-5 flex flex-col gap-3.5 shadow-inner border border-stone-800">
           {hasMultipleWalls && (
             <div className="grid grid-cols-2 rounded-xl bg-stone-900 p-1 border border-stone-800 gap-1">
               <button
@@ -1320,7 +1316,7 @@ export default function Calculator({
                 onClick={() => setSummaryScope('current')}
                 className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer truncate ${
                   !isCombinedScope
-                    ? 'bg-amber-400 text-stone-950 shadow-2xs'
+                    ? 'bg-[#D4A359] text-stone-950 shadow-2xs'
                     : 'text-stone-400 hover:text-stone-200'
                 }`}
               >
@@ -1329,10 +1325,9 @@ export default function Calculator({
             </div>
           )}
 
-          {/* Header Blok RAB */}
           <div className="flex items-start justify-between gap-2 border-b border-stone-800 pb-3">
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 block">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#E8C384] block">
                 {isCombinedScope
                   ? `Rincian Gabungan (${walls.length} Sisi Dinding)`
                   : `Rincian Kebutuhan & Biaya (${activeWallLabel})`}
@@ -1341,14 +1336,14 @@ export default function Calculator({
                 {isCombinedScope ? (
                   <>
                     Total Luas Pasang{' '}
-                    <span className="text-amber-300 font-mono">
+                    <span className="text-[#E8C384] font-mono">
                       {combinedCalc.totalLuasBersih.toFixed(2)} m²
                     </span>
                   </>
                 ) : (
                   <>
                     Bidang {lebarValid}m × {tinggiValid}m · Luas Pasang{' '}
-                    <span className="text-amber-300 font-mono">
+                    <span className="text-[#E8C384] font-mono">
                       {currentCalc.luasBersih.toFixed(2)} m²
                     </span>
                   </>
@@ -1363,7 +1358,6 @@ export default function Calculator({
             )}
           </div>
 
-          {/* Ringkasan Cepat Tiap Dinding (Jika Mode Gabungan Aktif) */}
           {isCombinedScope && combinedCalc && (
             <div className="flex flex-wrap gap-1.5 pb-1">
               {combinedCalc.wallDetails.map((wd) => {
@@ -1376,7 +1370,7 @@ export default function Calculator({
                     title="Klik untuk pindah & edit dinding ini"
                     className={`px-2.5 py-1 rounded-lg text-[10px] font-medium border transition cursor-pointer flex items-center gap-1.5 ${
                       isActive
-                        ? 'bg-stone-800 border-amber-400/60 text-amber-200'
+                        ? 'bg-stone-800 border-[#D4A359]/60 text-[#E8C384]'
                         : 'bg-stone-900/90 border-stone-800 text-stone-300 hover:border-stone-600'
                     }`}
                   >
@@ -1390,7 +1384,6 @@ export default function Calculator({
             </div>
           )}
 
-          {/* Daftar Rincian Item (Panel + Aksesoris + Jasa) */}
           <div className="divide-y divide-stone-800/80 text-xs">
             {isCombinedScope && combinedCalc ? (
               <>
@@ -1410,7 +1403,7 @@ export default function Calculator({
                         {item.qty} {item.satuan} × {formatRupiah(item.harga)}
                       </p>
                     </div>
-                    <span className="font-bold text-amber-300 shrink-0">
+                    <span className="font-bold text-[#E8C384] shrink-0">
                       {formatRupiah(item.subtotal)}
                     </span>
                   </div>
@@ -1426,7 +1419,7 @@ export default function Calculator({
                         {combinedCalc.totalQtyListH} batang × Rp 50.000
                       </p>
                     </div>
-                    <span className="font-semibold text-amber-300 shrink-0">
+                    <span className="font-semibold text-[#E8C384] shrink-0">
                       {formatRupiah(combinedCalc.totalHargaListH)}
                     </span>
                   </div>
@@ -1442,7 +1435,7 @@ export default function Calculator({
                         {combinedCalc.totalQtyListL} batang × Rp 40.000
                       </p>
                     </div>
-                    <span className="font-semibold text-amber-300 shrink-0">
+                    <span className="font-semibold text-[#E8C384] shrink-0">
                       {formatRupiah(combinedCalc.totalHargaListL)}
                     </span>
                   </div>
@@ -1465,7 +1458,7 @@ export default function Calculator({
                           {formatRupiah(activeProduct.harga)}
                         </p>
                       </div>
-                      <span className="font-bold text-amber-300 shrink-0">
+                      <span className="font-bold text-[#E8C384] shrink-0">
                         {formatRupiah(currentCalc.hasilOuter.totalHarga)}
                       </span>
                     </div>
@@ -1483,7 +1476,7 @@ export default function Calculator({
                           {formatRupiah(centerProduct.harga)}
                         </p>
                       </div>
-                      <span className="font-bold text-amber-300 shrink-0">
+                      <span className="font-bold text-[#E8C384] shrink-0">
                         {formatRupiah(currentCalc.hasilCenter.totalHarga)}
                       </span>
                     </div>
@@ -1521,7 +1514,7 @@ export default function Calculator({
                         {currentCalc.qtyListH} batang × Rp 50.000
                       </p>
                     </div>
-                    <span className="font-semibold text-amber-300 shrink-0">
+                    <span className="font-semibold text-[#E8C384] shrink-0">
                       {formatRupiah(currentCalc.totalListH)}
                     </span>
                   </div>
@@ -1537,7 +1530,7 @@ export default function Calculator({
                         {currentCalc.qtyListL} batang × Rp 40.000
                       </p>
                     </div>
-                    <span className="font-semibold text-amber-300 shrink-0">
+                    <span className="font-semibold text-[#E8C384] shrink-0">
                       {formatRupiah(currentCalc.totalListL)}
                     </span>
                   </div>
@@ -1556,17 +1549,16 @@ export default function Calculator({
                     ✓ Gratis Lem Kuning & Sealant
                   </p>
                 </div>
-                <span className="font-semibold text-amber-300 shrink-0">
+                <span className="font-semibold text-[#E8C384] shrink-0">
                   {formatRupiah(displayTotalJasa)}
                 </span>
               </div>
             )}
           </div>
 
-          {/* Catatan Perekat jika Beli Bahan Saja untuk UV Marble */}
           {!includeInstall && displayUvMarble > 0 && (
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/30 text-[11px] text-amber-200 leading-relaxed">
-              <strong className="text-amber-300 block mb-0.5">
+            <div className="p-3 rounded-xl bg-[#D4A359]/10 border border-[#D4A359]/30 text-[11px] text-amber-200 leading-relaxed">
+              <strong className="text-[#E8C384] block mb-0.5">
                 Info Perekat UV Marble (Beli Bahan Saja):
               </strong>
               Disarankan memakai <strong>Lem Kuning</strong> (±
@@ -1578,8 +1570,7 @@ export default function Calculator({
             </div>
           )}
 
-          {/* Baris Grand Total */}
-          <div className="pt-3 border-t border-stone-700 flex items-baseline justify-between">
+          <div className="pt-3 border-t border-stone-800 flex items-baseline justify-between">
             <div>
               <span className="text-xs font-bold text-stone-300 block">
                 {isCombinedScope
@@ -1596,7 +1587,7 @@ export default function Calculator({
                   : 'Sudah termasuk seluruh item rincian di atas'}
               </span>
             </div>
-            <span className="text-xl sm:text-2xl font-extrabold text-amber-400">
+            <span className="text-xl sm:text-2xl font-extrabold text-[#E8C384]">
               {formatRupiah(grandTotal)}
             </span>
           </div>

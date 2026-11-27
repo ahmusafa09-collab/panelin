@@ -16,26 +16,27 @@ export default function ProjectSummaryView({
 }) {
   const [namaKlien, setNamaKlien] = useState('');
   const [namaProyek, setNamaProyek] = useState('');
+  const [includeInstall, setIncludeInstall] = useState(false);
   const [copiedWa, setCopiedWa] = useState(false);
 
-  // Agregasi Material berdasarkan Kode Produk untuk Rekap Stok
+  // Agregasi Material berdasarkan Kode Produk
   const materialMap = {};
   let totalLuasBersih = 0;
   let totalListHBatang = 0;
   let totalListLBatang = 0;
-  let totalLemKaleng = 0;
+  let totalLemBotol = 0;
   let totalHargaMaterial = 0;
   let totalHargaAksesoris = 0;
-  let grandTotal = 0;
+  let totalHargaPasang = 0;
 
   walls.forEach((w) => {
     totalLuasBersih += Number(w.summary?.luasBersih) || 0;
     totalListHBatang += Number(w.summary?.qtyListH) || 0;
     totalListLBatang += Number(w.summary?.qtyListL) || 0;
-    totalLemKaleng += Number(w.summary?.qtyLem) || 0;
+    totalLemBotol += Number(w.summary?.qtyLem) || 0;
     totalHargaMaterial += Number(w.summary?.subtotalMaterial) || 0;
     totalHargaAksesoris += Number(w.summary?.subtotalAksesoris) || 0;
-    grandTotal += Number(w.summary?.totalBiaya) || 0;
+    totalHargaPasang += Number(w.summary?.subtotalPasang) || 0;
 
     (w.summary?.items || []).forEach((item) => {
       if (!item || !item.kode || item.qty <= 0) return;
@@ -58,6 +59,8 @@ export default function ProjectSummaryView({
   });
 
   const rekapMaterials = Object.values(materialMap);
+  const displayJasaPasang = includeInstall ? totalHargaPasang : 0;
+  const grandTotal = totalHargaMaterial + totalHargaAksesoris + displayJasaPasang;
 
   const generateWhatsAppText = () => {
     const tanggal = new Date().toLocaleDateString('id-ID', {
@@ -84,14 +87,16 @@ export default function ProjectSummaryView({
 
       const rincianBahan = (sum.items || [])
         .filter((i) => i.qty > 0)
-        .map((i) => `${i.qty} ${i.satuan || 'lbr'} ${i.kategori || i.nama}`)
+        .map((i) => `${i.qty} ${i.satuan || 'lbr'} ${i.motif || i.nama}`)
         .join(' + ');
 
       const aksesorisParts = [];
       if (sum.qtyListH > 0)
         aksesorisParts.push(`List H ${w.listHColor} (${sum.qtyListH} btg)`);
       if (sum.qtyListL > 0) aksesorisParts.push(`List Siku L (${sum.qtyListL} btg)`);
-      if (sum.qtyLem > 0) aksesorisParts.push(`Lem Kuning (${sum.qtyLem} klg)`);
+
+      const biayaDindingIni =
+        sum.totalBiaya + (includeInstall ? Number(sum.subtotalPasang) || 0 : 0);
 
       return [
         `*${idx + 1}. ${namaTampil}* — Ukuran ${w.lebar || 0}m × ${w.tinggi || 0}m`,
@@ -99,7 +104,7 @@ export default function ProjectSummaryView({
         `   • Kebutuhan Panel: ${rincianBahan}${
           aksesorisParts.length > 0 ? ` + ${aksesorisParts.join(', ')}` : ''
         }`,
-        `   • Estimasi Biaya Dinding Ini: *${formatRupiah(sum.totalBiaya)}*`,
+        `   • Estimasi Biaya Dinding Ini: *${formatRupiah(biayaDindingIni)}*`,
         ``,
       ];
     });
@@ -115,29 +120,39 @@ export default function ProjectSummaryView({
       `*REKAP TOTAL KEBUTUHAN BAHAN:*`,
       ...rekapMaterials.map(
         (m) =>
-          `• ${m.nama}${m.motif ? ` — ${m.motif}` : ''} [Kode: ${m.kode}]: *${
+          `• ${m.motif || m.nama} (${m.kategori} · ${m.kode}): *${
             m.qty
           } ${m.satuan}* = ${formatRupiah(m.subtotal)}`
       ),
       totalListHBatang > 0
-        ? `• List Transisi H: *${totalListHBatang} batang*`
+        ? `• List Transisi H: *${totalListHBatang} batang* = ${formatRupiah(
+            totalListHBatang * 50000
+          )}`
         : null,
       totalListLBatang > 0
-        ? `• List Siku L (WPC): *${totalListLBatang} batang*`
-        : null,
-      totalLemKaleng > 0
-        ? `• Lem Kuning / Sealant: *${totalLemKaleng} kaleng*`
+        ? `• List Siku L (WPC): *${totalListLBatang} batang* = ${formatRupiah(
+            totalListLBatang * 40000
+          )}`
         : null,
       ``,
       `*RINGKASAN TOTAL BIAYA:*`,
       `• Total Panel Dinding: ${formatRupiah(totalHargaMaterial)}`,
       totalHargaAksesoris > 0
-        ? `• Total List & Perekat: ${formatRupiah(totalHargaAksesoris)}`
+        ? `• Total Aksesoris List: ${formatRupiah(totalHargaAksesoris)}`
+        : null,
+      includeInstall
+        ? `• Jasa Pemasangan Toko: ${formatRupiah(displayJasaPasang)}`
         : null,
       `*GRAND TOTAL ESTIMASI: ${formatRupiah(grandTotal)}*`,
       ``,
       `_Catatan:_`,
-      `_• Jika menggunakan jasa pemasangan dari toko kami, kebutuhan Lem Kuning untuk UV Marble / Vinyl sudah GRATIS._`,
+      includeInstall
+        ? `_• Termasuk jasa pemasangan toko & GRATIS Lem Kuning / Sealant._`
+        : totalLemBotol > 0
+        ? `_• Pembelian bahan saja: disarankan Lem Kuning ±${totalLemBotol} botol @ Rp 90.000 = ${formatRupiah(
+            totalLemBotol * 90000
+          )} (GRATIS jika memakai jasa pasang toko)._`
+        : `_• Pembelian bahan saja (belum termasuk ongkos pasang)._`,
       `_• Rincian di atas adalah estimasi awal dan dapat disesuaikan kembali setelah pengukuran akhir di lokasi._`,
     ];
 
@@ -165,9 +180,9 @@ export default function ProjectSummaryView({
   return (
     <div className="max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 flex-1 lg:overflow-y-auto space-y-5">
       {/* Header Ringkasan & Identitas Klien */}
-      <div className="bg-white rounded-2xl border border-stone-200/90 p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-white rounded-2xl border border-stone-200/80 p-4 sm:p-5 shadow-[0_4px_20px_-6px_rgba(20,20,19,0.06)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
             Rekap Keseluruhan Ruangan
           </span>
           <h2 className="text-lg sm:text-xl font-bold text-stone-900 mt-0.5">
@@ -188,7 +203,7 @@ export default function ProjectSummaryView({
               value={namaKlien}
               onChange={(e) => setNamaKlien(e.target.value)}
               placeholder="Contoh: Pak Budi"
-              className="w-full min-h-[38px] px-3 rounded-xl bg-stone-50 border border-stone-300 text-xs text-stone-900 focus:bg-white focus:border-amber-500 focus:outline-none"
+              className="w-full min-h-[38px] px-3 rounded-xl bg-[#F8F7F4] border border-stone-300 text-xs text-stone-900 focus:bg-white focus:border-[#D4A359] focus:outline-none"
             />
           </div>
           <div>
@@ -200,13 +215,13 @@ export default function ProjectSummaryView({
               value={namaProyek}
               onChange={(e) => setNamaProyek(e.target.value)}
               placeholder="Contoh: Ruang Tamu & TV"
-              className="w-full min-h-[38px] px-3 rounded-xl bg-stone-50 border border-stone-300 text-xs text-stone-900 focus:bg-white focus:border-amber-500 focus:outline-none"
+              className="w-full min-h-[38px] px-3 rounded-xl bg-[#F8F7F4] border border-stone-300 text-xs text-stone-900 focus:bg-white focus:border-[#D4A359] focus:outline-none"
             />
           </div>
         </div>
       </div>
 
-      {/* Grid Kartu Per Sisi Dinding (Ukuran, Preview Visual, dan Foto Produk Terpisah Jelas) */}
+      {/* Grid Kartu Per Sisi Dinding */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {walls.map((w, idx) => {
           const namaTampil = w.name?.trim() || `Dinding ${idx + 1}`;
@@ -225,27 +240,29 @@ export default function ProjectSummaryView({
                 : 100
               : 0;
 
+          const wallTotalDisplay =
+            w.summary.totalBiaya +
+            (includeInstall ? Number(w.summary.subtotalPasang) || 0 : 0);
+
           return (
             <div
               key={w.id}
-              className="bg-white rounded-2xl border border-stone-200/90 shadow-xs overflow-hidden flex flex-col justify-between"
+              className="bg-white rounded-2xl border border-stone-200/80 shadow-[0_4px_20px_-6px_rgba(20,20,19,0.06)] overflow-hidden flex flex-col justify-between"
             >
-              {/* Header Kartu Dinding */}
-              <div className="px-4 py-3 bg-stone-900 text-white flex items-center justify-between gap-2">
+              <div className="px-4 py-3 bg-[#141413] text-white flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-6 h-6 rounded-full bg-amber-400 text-stone-950 text-xs font-bold flex items-center justify-center shrink-0">
+                  <span className="w-6 h-6 rounded-full bg-[#D4A359] text-stone-950 text-xs font-bold flex items-center justify-center shrink-0">
                     {idx + 1}
                   </span>
                   <h3 className="text-sm font-bold truncate">{namaTampil}</h3>
                 </div>
-                <span className="text-xs font-bold text-amber-300 shrink-0">
-                  {formatRupiah(w.summary.totalBiaya)}
+                <span className="text-xs font-bold text-[#E8C384] shrink-0">
+                  {formatRupiah(wallTotalDisplay)}
                 </span>
               </div>
 
               <div className="p-4 space-y-4">
-                {/* Bagian A: Preview Visual Dinding + Info Ukuran */}
-                <div className="flex items-center gap-3.5 p-3 rounded-xl bg-stone-50 border border-stone-200/80">
+                <div className="flex items-center gap-3.5 p-3 rounded-xl bg-[#F8F7F4] border border-stone-200/80">
                   <div className="w-28 h-24 rounded-lg bg-stone-200/80 border border-stone-300 flex items-center justify-center p-1.5 shrink-0 overflow-hidden">
                     <div
                       className="relative bg-stone-300 border border-stone-400 shadow-2xs overflow-hidden flex items-center justify-center"
@@ -271,8 +288,8 @@ export default function ProjectSummaryView({
                           }}
                           className={`relative shadow-xs ${
                             w.mixPattern === 'frame'
-                              ? 'ring-1 ring-amber-400'
-                              : 'border-x border-amber-400'
+                              ? 'ring-1 ring-[#D4A359]'
+                              : 'border-x border-[#D4A359]'
                           }`}
                         />
                       )}
@@ -323,7 +340,6 @@ export default function ProjectSummaryView({
                   </div>
                 </div>
 
-                {/* Bagian B: Kartu Produk yang Dipilih Lengkap dengan Foto Motif */}
                 <div className="space-y-2">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">
                     Produk & Motif yang Dipilih
@@ -340,7 +356,7 @@ export default function ProjectSummaryView({
                           className="w-12 h-12 rounded-lg object-cover border border-stone-200 shrink-0"
                         />
                         <div className="min-w-0">
-                          <span className="text-[10px] font-bold text-amber-700 block">
+                          <span className="text-[10px] font-bold text-amber-800 block">
                             {item.kategori}
                           </span>
                           <p className="text-xs font-bold text-stone-900 truncate">
@@ -359,8 +375,7 @@ export default function ProjectSummaryView({
                 </div>
               </div>
 
-              {/* Footer Aksi Kartu */}
-              <div className="px-4 py-2.5 bg-stone-50 border-t border-stone-200/80 flex items-center justify-between">
+              <div className="px-4 py-2.5 bg-[#F8F7F4] border-t border-stone-200/80 flex items-center justify-between">
                 <button
                   type="button"
                   onClick={() => onSelectWallTab(w.id)}
@@ -383,13 +398,12 @@ export default function ProjectSummaryView({
           );
         })}
 
-        {/* Kartu Tambah Dinding Baru */}
         <button
           type="button"
           onClick={onAddNewWall}
-          className="min-h-[180px] rounded-2xl border-2 border-dashed border-stone-300 hover:border-amber-500 bg-white/70 hover:bg-amber-50/40 transition cursor-pointer flex flex-col items-center justify-center p-6 text-center gap-2"
+          className="min-h-[180px] rounded-2xl border-2 border-dashed border-stone-300 hover:border-[#D4A359] bg-white/80 hover:bg-amber-50/40 transition cursor-pointer flex flex-col items-center justify-center p-6 text-center gap-2"
         >
-          <span className="w-10 h-10 rounded-full bg-stone-900 text-amber-300 text-lg font-bold flex items-center justify-center">
+          <span className="w-10 h-10 rounded-full bg-[#141413] text-[#E8C384] text-lg font-bold flex items-center justify-center">
             +
           </span>
           <span className="text-sm font-bold text-stone-900">
@@ -402,32 +416,61 @@ export default function ProjectSummaryView({
       </div>
 
       {/* Blok Rekap Total Bahan & Tombol Salin WhatsApp */}
-      <div className="bg-stone-900 text-stone-100 rounded-2xl p-4 sm:p-6 shadow-md space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-700 pb-3">
+      <div className="bg-[#141413] text-stone-100 rounded-2xl p-4 sm:p-6 shadow-md space-y-4 border border-stone-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-800 pb-3">
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400 block">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#E8C384] block">
               Ringkasan Total Bahan & Biaya
             </span>
             <h3 className="text-base sm:text-lg font-bold text-white">
               Total Gabungan {walls.length} Sisi Dinding
             </h3>
           </div>
-          {walls.length > 1 && (
-            <button
-              type="button"
-              onClick={onResetAllWalls}
-              className="text-xs text-stone-400 hover:text-rose-400 underline cursor-pointer"
-            >
-              Reset Semua Dinding
-            </button>
-          )}
+
+          <div className="flex items-center gap-3">
+            {/* Toggle Opsi Pemasangan */}
+            <div className="grid grid-cols-2 rounded-xl bg-stone-900 p-1 border border-stone-800 gap-1">
+              <button
+                type="button"
+                onClick={() => setIncludeInstall(false)}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                  !includeInstall
+                    ? 'bg-stone-700 text-white'
+                    : 'text-stone-400 hover:text-stone-200'
+                }`}
+              >
+                Bahan Saja
+              </button>
+              <button
+                type="button"
+                onClick={() => setIncludeInstall(true)}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                  includeInstall
+                    ? 'bg-[#D4A359] text-stone-950'
+                    : 'text-stone-400 hover:text-stone-200'
+                }`}
+              >
+                + Jasa Pasang
+              </button>
+            </div>
+
+            {walls.length > 1 && (
+              <button
+                type="button"
+                onClick={onResetAllWalls}
+                className="text-xs text-stone-400 hover:text-rose-400 underline cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {rekapMaterials.map((m) => (
             <div
               key={m.kode}
-              className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-stone-800/90 border border-stone-700"
+              className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-stone-900/95 border border-stone-800"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 {m.gambar2D && (
@@ -447,7 +490,7 @@ export default function ProjectSummaryView({
                 </div>
               </div>
               <div className="text-right shrink-0">
-                <p className="text-xs font-bold text-amber-300">
+                <p className="text-xs font-bold text-[#E8C384]">
                   {m.qty} {m.satuan}
                 </p>
                 <p className="text-[11px] font-mono text-stone-300">
@@ -458,12 +501,14 @@ export default function ProjectSummaryView({
           ))}
         </div>
 
-        <div className="pt-3 border-t border-stone-700 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="pt-3 border-t border-stone-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <span className="text-xs text-stone-400 block">
-              Grand Total Estimasi ({walls.length} Dinding)
+              {includeInstall
+                ? `Grand Total Terima Beres (${walls.length} Dinding · Gratis Lem & Sealant)`
+                : `Grand Total Bahan (${walls.length} Dinding)`}
             </span>
-            <span className="text-xl sm:text-2xl font-bold text-amber-300">
+            <span className="text-xl sm:text-2xl font-extrabold text-[#E8C384]">
               {formatRupiah(grandTotal)}
             </span>
           </div>

@@ -1,6 +1,13 @@
 import { useState, useRef } from 'react';
 import BlueprintView from './BlueprintView';
 
+const formatRupiahRingkas = (angka) =>
+  new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(Math.round(Number(angka) || 0));
+
 export default function Visualizer({
   activeProduct,
   lebar,
@@ -18,15 +25,20 @@ export default function Visualizer({
   isMobileSticky = true,
   onToggleMobileSticky = () => {},
 }) {
-  const [viewMode, setViewMode] = useState('2d'); // '2d' | '3d' | 'blueprint'
+  const [viewMode, setViewMode] = useState('3d'); // Default '3d' showroom agar langsung terasa realistis
   const [roomPreset, setRoomPreset] = useState('tv'); // 'polos' | 'tv' | 'kamar'
-  const [lightingMode, setLightingMode] = useState('siang'); // 'siang' | 'malam'
-  const [yawAngle, setYawAngle] = useState(-18); // Sudut pandang (-34° s/d +34°)
+  const [lightingMode, setLightingMode] = useState('malam'); // 'siang' | 'malam' (Warm LED Cove)
+  const [yawAngle, setYawAngle] = useState(-14);
   const [sideWallTheme, setSideWallTheme] = useState('krem'); // 'putih' | 'krem' | 'abu'
+  const [showHotspots, setShowHotspots] = useState(true);
+  const [isCompareMode, setIsCompareMode] = useState(false);
+  const [compareSplitPct, setCompareSplitPct] = useState(46);
   const [isSavingImg, setIsSavingImg] = useState(false);
 
   const dragStartX = useRef(null);
   const dragStartYaw = useRef(0);
+  const isDraggingSplit = useRef(false);
+  const viewportRef = useRef(null);
   const blueprintRef = useRef(null);
 
   if (!activeProduct) return null;
@@ -139,32 +151,41 @@ export default function Visualizer({
     putih: {
       label: 'Putih',
       dot: 'bg-stone-100 border-stone-400',
+      plainWallBg: isNight
+        ? 'linear-gradient(180deg, #a8a29e 0%, #d6d3d1 55%, #a8a29e 100%)'
+        : 'linear-gradient(180deg, #e7e5e4 0%, #fafaf9 55%, #e7e5e4 100%)',
       leftBg: isNight
-        ? 'linear-gradient(to right, #78716c 0%, #a8a29e 45%, #d6d3d1 100%)'
+        ? 'linear-gradient(to right, #68625e 0%, #9c9691 45%, #d6d3d1 100%)'
         : 'linear-gradient(to right, #d6d3d1 0%, #f5f5f4 45%, #ffffff 100%)',
       rightBg: isNight
-        ? 'linear-gradient(to left, #78716c 0%, #a8a29e 45%, #d6d3d1 100%)'
+        ? 'linear-gradient(to left, #68625e 0%, #9c9691 45%, #d6d3d1 100%)'
         : 'linear-gradient(to left, #d6d3d1 0%, #f5f5f4 45%, #ffffff 100%)',
       ceilingBg: isNight
-        ? 'linear-gradient(to bottom, #78716c 0%, #a8a29e 40%, #d6d3d1 100%)'
+        ? 'linear-gradient(to bottom, #68625e 0%, #9c9691 40%, #d6d3d1 100%)'
         : 'linear-gradient(to bottom, #e7e5e4 0%, #f5f5f4 40%, #ffffff 100%)',
     },
     krem: {
       label: 'Krem',
       dot: 'bg-amber-100 border-amber-400',
+      plainWallBg: isNight
+        ? 'linear-gradient(180deg, #9c8c7a 0%, #c7b8a6 55%, #9c8c7a 100%)'
+        : 'linear-gradient(180deg, #dfd5c5 0%, #f5efe6 55%, #dfd5c5 100%)',
       leftBg: isNight
-        ? 'linear-gradient(to right, #6b5f51 0%, #948472 45%, #bfb09e 100%)'
+        ? 'linear-gradient(to right, #5e5347 0%, #8a7b6a 45%, #bfb09e 100%)'
         : 'linear-gradient(to right, #b8aa96 0%, #dfd5c5 45%, #f3ece1 100%)',
       rightBg: isNight
-        ? 'linear-gradient(to left, #6b5f51 0%, #948472 45%, #bfb09e 100%)'
+        ? 'linear-gradient(to left, #5e5347 0%, #8a7b6a 45%, #bfb09e 100%)'
         : 'linear-gradient(to left, #b8aa96 0%, #dfd5c5 45%, #f3ece1 100%)',
       ceilingBg: isNight
-        ? 'linear-gradient(to bottom, #7d7062 0%, #a69786 40%, #cbbba8 100%)'
+        ? 'linear-gradient(to bottom, #6e6255 0%, #9c8d7c 40%, #cbbba8 100%)'
         : 'linear-gradient(to bottom, #d6cbbd 0%, #ebe3d7 40%, #f7f3ec 100%)',
     },
     abu: {
       label: 'Abu',
       dot: 'bg-stone-500 border-stone-700',
+      plainWallBg: isNight
+        ? 'linear-gradient(180deg, #44403c 0%, #68635e 55%, #3f3b37 100%)'
+        : 'linear-gradient(180deg, #8c857e 0%, #b8b2ab 55%, #8c857e 100%)',
       leftBg: isNight
         ? 'linear-gradient(to right, #292524 0%, #44403c 45%, #78716c 100%)'
         : 'linear-gradient(to right, #57534e 0%, #8c857e 45%, #b8b2ab 100%)',
@@ -177,14 +198,31 @@ export default function Visualizer({
     },
   }[sideWallTheme];
 
-  // Handler Geser Langsung di Layar (Touch / Pointer Drag)
+  const updateCompareFromClientX = (clientX) => {
+    if (!viewportRef.current) return;
+    const rect = viewportRef.current.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const pct = ((clientX - rect.left) / rect.width) * 100;
+    setCompareSplitPct(Math.max(8, Math.min(92, Math.round(pct))));
+  };
+
+  // Handler Geser Langsung di Layar (Touch / Pointer Drag untuk 3D & Slider Before/After)
   const handlePointerDown = (e) => {
+    if (isCompareMode && !isCompact) {
+      isDraggingSplit.current = true;
+      updateCompareFromClientX(e.clientX);
+      return;
+    }
     if (!is3DMode) return;
     dragStartX.current = e.clientX;
     dragStartYaw.current = yawAngle;
   };
 
   const handlePointerMove = (e) => {
+    if (isDraggingSplit.current && isCompareMode) {
+      updateCompareFromClientX(e.clientX);
+      return;
+    }
     if (!is3DMode || dragStartX.current === null) return;
     const deltaX = e.clientX - dragStartX.current;
     const nextYaw = Math.max(
@@ -196,6 +234,7 @@ export default function Visualizer({
 
   const handlePointerUp = () => {
     dragStartX.current = null;
+    isDraggingSplit.current = false;
   };
 
   // Fungsi Simpan Preview Desain Dinding ke Gambar PNG Bersih
@@ -230,12 +269,12 @@ export default function Visualizer({
       canvas.height = headerH + wallH + footerH;
       const ctx = canvas.getContext('2d');
 
-      ctx.fillStyle = '#1c1917';
+      ctx.fillStyle = '#141413';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      ctx.fillStyle = '#fbbf24';
+      ctx.fillStyle = '#f59e0b';
       ctx.font = 'bold 24px sans-serif';
-      ctx.fillText('PANELIN · Simulasi Desain Dinding', 60, 44);
+      ctx.fillText('PANELIN · Showroom Studio', 60, 44);
 
       ctx.fillStyle = '#d6d3d1';
       ctx.font = '18px sans-serif';
@@ -274,8 +313,8 @@ export default function Visualizer({
         const cy = wy + (wallH - ch) / 2;
 
         ctx.save();
-        ctx.shadowColor = 'rgba(0,0,0,0.55)';
-        ctx.shadowBlur = 24;
+        ctx.shadowColor = isNight ? 'rgba(251,191,36,0.75)' : 'rgba(0,0,0,0.55)';
+        ctx.shadowBlur = 28;
         ctx.fillStyle = '#d6d3d1';
         ctx.fillRect(cx, cy, cw, ch);
         ctx.restore();
@@ -362,7 +401,7 @@ export default function Visualizer({
       const aksesorisText = [
         useListH ? `List H ${listHColor}` : null,
         useListLWpc ? 'List L WPC' : null,
-        isNight ? 'Pencahayaan Malam LED' : null,
+        isNight ? 'Ilustrasi Warm LED Cove' : null,
       ]
         .filter(Boolean)
         .join(' · ');
@@ -392,16 +431,171 @@ export default function Visualizer({
   const isOuterWpc = activeProduct.tipe === 'WPC';
   const isCenterWpc = activeMix && centerProduct?.tipe === 'WPC';
 
+  // Helper merender lapisan permukaan dinding (dipakai untuk full wall maupun lapisan "After" pada slider Before/After)
+  const renderPanelSurface = () => (
+    <>
+      {activeMix ? (
+        <div
+          className="w-full h-full relative flex items-center justify-center"
+          style={{
+            backgroundImage: `url(${gambarPanel})`,
+            backgroundRepeat: 'repeat',
+            backgroundSize: `${lebarPanelPercent}% ${tinggiPanelPercent}%`,
+            backgroundPosition: 'left bottom',
+          }}
+        >
+          {is3DMode && isOuterWpc && (
+            <div
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                backgroundImage:
+                  'repeating-linear-gradient(90deg, rgba(0,0,0,0.34) 0px, transparent 3px, rgba(255,255,255,0.12) 6px, rgba(0,0,0,0.34) 11px)',
+              }}
+            />
+          )}
+
+          {/* Panel Fokus Tengah dengan Efek Warm LED Cove Backlight */}
+          <div
+            className={`relative transition-all duration-500 ${
+              isNight
+                ? 'shadow-[0_0_26px_rgba(251,191,36,0.75),0_12px_28px_rgba(0,0,0,0.75)]'
+                : is3DMode
+                ? 'shadow-[0_14px_28px_rgba(0,0,0,0.72)]'
+                : 'shadow-[0_10px_28px_rgba(0,0,0,0.55)]'
+            } ${
+              isFrameMode
+                ? `${useListH ? 'ring-[3px] sm:ring-[4px]' : 'ring-2'} ${listHStyle.ringClass}`
+                : `${useListH ? 'border-x-[3px] sm:border-x-[4px]' : 'border-x-2'} ${listHStyle.borderClass}`
+            }`}
+            style={{
+              width: `${centerWidthPct}%`,
+              height: `${centerHeightPct}%`,
+              backgroundImage: `url(${centerProduct.gambar2D})`,
+              backgroundRepeat: 'repeat',
+              backgroundSize: `${centerTileWidthPct}% ${centerTileHeightPct}%`,
+              backgroundPosition: 'center bottom',
+            }}
+          >
+            {/* Pendar Cahaya Warm LED Strip Tersembunyi di Tepi Panel */}
+            {isNight && (
+              <div
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                  boxShadow:
+                    'inset 0 0 18px rgba(253, 224, 71, 0.45), 0 0 22px rgba(245, 158, 11, 0.65)',
+                }}
+              />
+            )}
+
+            {is3DMode && isCenterWpc && (
+              <div
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                  backgroundImage:
+                    'repeating-linear-gradient(90deg, rgba(0,0,0,0.36) 0px, transparent 3px, rgba(255,255,255,0.14) 6px, rgba(0,0,0,0.36) 11px)',
+                }}
+              />
+            )}
+
+            <div
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background:
+                  'linear-gradient(125deg, rgba(255,255,255,0.24) 0%, rgba(255,255,255,0.02) 45%, rgba(0,0,0,0.14) 100%)',
+              }}
+            />
+          </div>
+        </div>
+      ) : gambarPanel ? (
+        <div
+          className="w-full h-full relative"
+          style={{
+            backgroundImage: `url(${gambarPanel})`,
+            backgroundRepeat: 'repeat',
+            backgroundSize: `${lebarPanelPercent}% ${tinggiPanelPercent}%`,
+            backgroundPosition: 'left bottom',
+          }}
+        >
+          {is3DMode && isOuterWpc && (
+            <div
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                backgroundImage:
+                  'repeating-linear-gradient(90deg, rgba(0,0,0,0.34) 0px, transparent 3px, rgba(255,255,255,0.12) 6px, rgba(0,0,0,0.34) 11px)',
+              }}
+            />
+          )}
+
+          {verticalSeams.map(({ pos, nomor }) => (
+            <div
+              key={nomor}
+              className="absolute top-0 bottom-0 pointer-events-none"
+              style={{ left: `${pos}%` }}
+            >
+              <div className="w-[1px] h-full bg-black/30" />
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {/* Pendar Warm LED Cove pada Garis Plafon Atas */}
+      {isNight && (
+        <div
+          className="absolute top-0 inset-x-0 h-14 pointer-events-none z-10"
+          style={{
+            background:
+              'linear-gradient(to bottom, rgba(253, 224, 71, 0.42) 0%, rgba(245, 158, 11, 0.14) 45%, transparent 100%)',
+          }}
+        />
+      )}
+
+      {/* Animasi List L / Siku WPC */}
+      <div
+        className={`absolute inset-y-0 left-0 z-15 pointer-events-none transition-all duration-500 bg-gradient-to-r from-amber-900/95 via-amber-700/85 to-transparent ${
+          useListLWpc ? 'w-2 opacity-100' : 'w-0 opacity-0'
+        }`}
+      />
+      <div
+        className={`absolute inset-y-0 right-0 z-15 pointer-events-none transition-all duration-500 bg-gradient-to-l from-amber-900/95 via-amber-700/85 to-transparent ${
+          useListLWpc ? 'w-2 opacity-100' : 'w-0 opacity-0'
+        }`}
+      />
+
+      {/* Garis Sambungan Horizontal (> 2.9m) */}
+      {isTinggiLebih && (
+        <div
+          className="absolute left-0 right-0 pointer-events-none z-15 flex items-center"
+          style={{ bottom: `${horizontalSeamPosBottom}%` }}
+        >
+          <div
+            className={`transition-all duration-500 ${
+              useListH
+                ? `w-full h-[3px] sm:h-[4px] ${listHStyle.barClass}`
+                : 'w-full border-b border-dashed border-amber-400/90'
+            }`}
+          />
+          {!isCompact && (
+            <span className="ml-2 -mt-5 bg-stone-950/90 text-amber-300 text-[9px] font-semibold px-2 py-0.5 rounded-md backdrop-blur-xs shadow-xs whitespace-nowrap">
+              {useListH
+                ? `List H ${listHColor} (${tinggiPanelMeter}m)`
+                : `Sambungan (${tinggiPanelMeter}m)`}
+            </span>
+          )}
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div className="w-full flex flex-col items-center justify-center select-none">
-      {/* ── Bar Kontrol Atas ── */}
+      {/* ── Bar Kontrol Atas (Modern Architectural Header) ── */}
       <div
-        className={`w-full max-w-xl flex flex-wrap items-center justify-between gap-2 px-0.5 transition-all duration-300 ${
-          isCompact ? 'mb-1.5' : 'mb-2.5'
+        className={`w-full max-w-2xl flex flex-wrap items-center justify-between gap-2 px-0.5 transition-all duration-300 ${
+          isCompact ? 'mb-1.5' : 'mb-3'
         }`}
       >
         <div className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm min-w-0">
-          <span className="inline-block w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+          <span className="inline-block w-2 h-2 rounded-full bg-amber-500 ring-4 ring-amber-500/20 shrink-0" />
           {activeMix ? (
             <span className="text-stone-700 font-medium truncate">
               <strong className="text-stone-900">{activeProduct.kode}</strong>
@@ -414,7 +608,7 @@ export default function Visualizer({
                 {isCompact ? activeProduct.kode : activeProduct.nama}
               </strong>
               {!isCompact && (
-                <span className="text-stone-400 text-xs ml-1">
+                <span className="text-stone-400 text-xs ml-1.5">
                   ({lebarPanelCm}×{tinggiPanelCm} cm)
                 </span>
               )}
@@ -422,35 +616,22 @@ export default function Visualizer({
           )}
 
           {useListH && (
-            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-stone-900 text-amber-200 border border-amber-400/40 shrink-0">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-950 text-amber-200 border border-amber-400/40 shrink-0">
               <span className={`w-1.5 h-1.5 rounded-full ${listHStyle.dotClass}`} />
               <span>List H {listHColor}</span>
             </span>
           )}
 
           {useListLWpc && (
-            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-950 border border-amber-300 shrink-0">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-950 border border-amber-300 shrink-0">
               + List L
             </span>
           )}
         </div>
 
-        {/* Grup Tombol Kanan: Switch 2D / 3D / Blueprint, Simpan, & Pin HP */}
+        {/* Grup Tombol Kanan: Switch 3D / 2D / Blueprint, Simpan, & Pin HP */}
         <div className="flex items-center gap-1.5 shrink-0">
-          <div className="flex items-center rounded-xl bg-stone-200/90 p-0.5 border border-stone-300/70">
-            <button
-              type="button"
-              onClick={() => setViewMode('2d')}
-              className={`${
-                isCompact ? 'min-h-[30px] px-2 text-[10px]' : 'min-h-[36px] px-2.5 text-[11px]'
-              } rounded-lg font-bold transition cursor-pointer ${
-                viewMode === '2d'
-                  ? 'bg-stone-900 text-white shadow-2xs'
-                  : 'text-stone-600 hover:text-stone-900'
-              }`}
-            >
-              2D
-            </button>
+          <div className="flex items-center rounded-xl bg-[#EFECE6] p-0.5 border border-stone-300/70">
             <button
               type="button"
               onClick={() => setViewMode('3d')}
@@ -458,11 +639,24 @@ export default function Visualizer({
                 isCompact ? 'min-h-[30px] px-2 text-[10px]' : 'min-h-[36px] px-2.5 text-[11px]'
               } rounded-lg font-bold transition cursor-pointer ${
                 viewMode === '3d'
-                  ? 'bg-amber-500 text-stone-950 shadow-2xs'
-                  : 'text-stone-700 hover:text-stone-950'
+                  ? 'bg-stone-950 text-amber-300 shadow-2xs'
+                  : 'text-stone-600 hover:text-stone-950'
               }`}
             >
-              3D
+              Showroom 3D
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('2d')}
+              className={`${
+                isCompact ? 'min-h-[30px] px-2 text-[10px]' : 'min-h-[36px] px-2.5 text-[11px]'
+              } rounded-lg font-bold transition cursor-pointer ${
+                viewMode === '2d'
+                  ? 'bg-white text-stone-900 shadow-2xs'
+                  : 'text-stone-600 hover:text-stone-900'
+              }`}
+            >
+              2D Flat
             </button>
             <button
               type="button"
@@ -472,7 +666,7 @@ export default function Visualizer({
               } rounded-lg font-bold transition cursor-pointer ${
                 viewMode === 'blueprint'
                   ? 'bg-sky-700 text-white shadow-2xs'
-                  : 'text-stone-700 hover:text-sky-900'
+                  : 'text-stone-600 hover:text-sky-900'
               }`}
             >
               Blueprint
@@ -493,10 +687,10 @@ export default function Visualizer({
                   ? 'Unduh gambar kerja & panduan potong untuk tukang'
                   : 'Simpan gambar simulasi desain untuk klien'
               }
-              className={`min-h-[40px] px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold border transition cursor-pointer shadow-2xs flex items-center gap-1.5 ${
+              className={`min-h-[38px] px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold border transition cursor-pointer shadow-2xs flex items-center gap-1.5 ${
                 isBlueprintMode
                   ? 'border-sky-700 bg-sky-700 hover:bg-sky-600 text-white'
-                  : 'border-stone-300 bg-white hover:bg-stone-100 text-stone-800'
+                  : 'border-stone-300 bg-white hover:bg-stone-50 text-stone-800'
               }`}
             >
               <svg
@@ -519,7 +713,7 @@ export default function Visualizer({
                   ? 'Menyimpan...'
                   : isBlueprintMode
                   ? 'Unduh Blueprint'
-                  : 'Simpan Gambar'}
+                  : 'Simpan'}
               </span>
             </button>
           )}
@@ -533,7 +727,7 @@ export default function Visualizer({
                 : 'Kunci preview di atas layar'
             }
             className={`lg:hidden ${
-              isCompact ? 'min-h-[34px] px-2' : 'min-h-[40px] px-2.5'
+              isCompact ? 'min-h-[32px] px-2' : 'min-h-[38px] px-2.5'
             } rounded-xl text-[11px] font-bold border transition cursor-pointer flex items-center gap-1 ${
               isMobileSticky
                 ? 'bg-amber-50 text-amber-900 border-amber-300'
@@ -556,10 +750,11 @@ export default function Visualizer({
         </div>
       </div>
 
-      {/* ── Bar Preset Ruangan & Lampu Siang/Malam (Hanya saat bukan Blueprint) ── */}
+      {/* ── Bar Preset Ruangan, Warm LED Cove, Before/After & Hotspot Pin ── */}
       {!isCompact && !isBlueprintMode && (
-        <div className="w-full max-w-xl flex flex-wrap items-center justify-between gap-2 mb-2.5 px-0.5">
-          <div className="flex items-center rounded-xl bg-stone-100 p-1 border border-stone-200/90 gap-1">
+        <div className="w-full max-w-2xl flex flex-wrap items-center justify-between gap-2 mb-2.5 px-0.5">
+          {/* Preset Ruangan */}
+          <div className="flex items-center rounded-xl bg-[#F4F2ED] p-1 border border-stone-200/90 gap-1">
             {[
               { id: 'polos', label: 'Polos' },
               { id: 'tv', label: 'Ruang TV' },
@@ -569,9 +764,9 @@ export default function Visualizer({
                 key={item.id}
                 type="button"
                 onClick={() => setRoomPreset(item.id)}
-                className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
                   roomPreset === item.id
-                    ? 'bg-stone-900 text-amber-300 shadow-2xs'
+                    ? 'bg-stone-950 text-amber-300 shadow-2xs'
                     : 'text-stone-600 hover:text-stone-900 hover:bg-stone-200/60'
                 }`}
               >
@@ -580,49 +775,79 @@ export default function Visualizer({
             ))}
           </div>
 
-          <div className="flex items-center rounded-xl bg-stone-100 p-1 border border-stone-200/90 gap-1">
+          {/* Kontrol Interaktif: Before/After, Pin Info & Lampu Warm LED */}
+          <div className="flex items-center flex-wrap gap-1.5">
             <button
               type="button"
-              onClick={() => setLightingMode('siang')}
-              className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
-                lightingMode === 'siang'
-                  ? 'bg-white text-stone-900 shadow-2xs border border-stone-200'
-                  : 'text-stone-500 hover:text-stone-800'
+              onClick={() => setIsCompareMode((prev) => !prev)}
+              className={`min-h-[34px] px-2.5 py-1 rounded-xl text-[11px] font-bold border transition cursor-pointer flex items-center gap-1.5 ${
+                isCompareMode
+                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                  : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
               }`}
             >
-              <span>☀️</span>
-              <span>Siang</span>
+              <span>⇄</span>
+              <span>Before / After</span>
             </button>
+
             <button
               type="button"
-              onClick={() => setLightingMode('malam')}
-              className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
-                lightingMode === 'malam'
-                  ? 'bg-stone-950 text-amber-300 shadow-2xs'
-                  : 'text-stone-500 hover:text-stone-800'
+              onClick={() => setShowHotspots((prev) => !prev)}
+              title="Tampilkan / Sembunyikan Pin Info Material"
+              className={`min-h-[34px] px-2.5 py-1 rounded-xl text-[11px] font-bold border transition cursor-pointer flex items-center gap-1 ${
+                showHotspots
+                  ? 'bg-amber-50 text-amber-900 border-amber-300'
+                  : 'bg-white text-stone-500 border-stone-200 hover:text-stone-800'
               }`}
             >
-              <span>🌙</span>
-              <span>Malam LED</span>
+              <span>◉</span>
+              <span className="hidden sm:inline">Tag Bahan</span>
             </button>
+
+            <div className="flex items-center rounded-xl bg-[#F4F2ED] p-1 border border-stone-200/90 gap-1">
+              <button
+                type="button"
+                onClick={() => setLightingMode('siang')}
+                className={`min-h-[30px] px-2 py-0.5 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
+                  lightingMode === 'siang'
+                    ? 'bg-white text-stone-900 shadow-2xs border border-stone-200'
+                    : 'text-stone-500 hover:text-stone-800'
+                }`}
+              >
+                <span>☀️</span>
+                <span className="hidden xs:inline">Siang</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setLightingMode('malam')}
+                className={`min-h-[30px] px-2 py-0.5 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
+                  lightingMode === 'malam'
+                    ? 'bg-stone-950 text-amber-300 shadow-2xs'
+                    : 'text-stone-500 hover:text-stone-800'
+                }`}
+              >
+                <span>✨</span>
+                <span>Warm LED</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
 
       {/* ── Panel Kontrol Putar Sudut 3D + Pilihan Warna Cat Dinding Samping ── */}
       {is3DMode && !isCompact && (
-        <div className="w-full max-w-xl mb-2.5 px-3 py-2 rounded-xl bg-stone-900 text-stone-200 flex flex-wrap items-center justify-between gap-2.5 text-xs shadow-xs">
+        <div className="w-full max-w-2xl mb-2.5 px-3 py-2 rounded-xl bg-[#141413] text-stone-200 flex flex-wrap items-center justify-between gap-2.5 text-xs shadow-xs border border-stone-800">
           <div className="flex items-center gap-1">
             {[
-              { label: 'Kiri', val: -26 },
+              { label: 'Kiri', val: -24 },
               { label: 'Depan', val: 0 },
-              { label: 'Kanan', val: 26 },
+              { label: 'Kanan', val: 24 },
             ].map((preset) => (
               <button
                 key={preset.label}
                 type="button"
                 onClick={() => setYawAngle(preset.val)}
-                className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
                   yawAngle === preset.val
                     ? 'bg-amber-400 text-stone-950'
                     : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
@@ -633,8 +858,8 @@ export default function Visualizer({
             ))}
           </div>
 
-          <div className="flex items-center gap-1.5 bg-stone-800/90 px-2 py-1 rounded-lg border border-stone-700">
-            <span className="text-[10px] text-stone-400">Cat Samping:</span>
+          <div className="flex items-center gap-1.5 bg-stone-900 px-2.5 py-1 rounded-lg border border-stone-800">
+            <span className="text-[10px] text-stone-400">Cat Dinding:</span>
             {[
               { key: 'putih', label: 'Putih', cls: 'bg-white' },
               { key: 'krem', label: 'Krem', cls: 'bg-amber-100' },
@@ -673,7 +898,7 @@ export default function Visualizer({
       )}
 
       {/* ══════════════════════════════════════════════════════════════════════
-          TAMPILAN A: MODE GAMBAR KERJA / BLUEPRINT TUKANG (Komponen Terpisah)
+          TAMPILAN A: MODE GAMBAR KERJA / BLUEPRINT TUKANG
       ══════════════════════════════════════════════════════════════════════ */}
       {isBlueprintMode ? (
         <BlueprintView
@@ -700,9 +925,9 @@ export default function Visualizer({
         />
       ) : (
         /* ══════════════════════════════════════════════════════════════════════
-            TAMPILAN B: MODE SIMULASI VISUAL 2D & 3D RUANGAN
+            TAMPILAN B: SHOWROOM STUDIO 3D & 2D REALISTIS
         ══════════════════════════════════════════════════════════════════════ */
-        <div className="w-full max-w-xl px-1 sm:px-8 flex flex-col items-center">
+        <div className="w-full max-w-2xl px-0.5 sm:px-6 flex flex-col items-center">
           {/* Garis Dimensi Lebar (Mode 2D) */}
           {!isCompact && !is3DMode && (
             <>
@@ -714,7 +939,7 @@ export default function Visualizer({
                       className="flex items-center justify-center border-x border-stone-400 relative"
                     >
                       <div className="w-full border-b border-dashed border-stone-400 absolute" />
-                      <span className="bg-stone-100 px-1 relative z-10 text-stone-600">
+                      <span className="bg-[#F8F7F4] px-1 relative z-10 text-stone-600">
                         {sideWidth.toFixed(2)}m
                       </span>
                     </div>
@@ -724,7 +949,7 @@ export default function Visualizer({
                     className="flex items-center justify-center border-x border-amber-600 relative"
                   >
                     <div className="w-full border-b border-amber-600 absolute" />
-                    <span className="bg-stone-100 px-1.5 relative z-10 font-bold text-amber-700">
+                    <span className="bg-[#F8F7F4] px-1.5 relative z-10 font-bold text-amber-700">
                       {effectiveCenterWidth}m
                     </span>
                   </div>
@@ -734,7 +959,7 @@ export default function Visualizer({
                       className="flex items-center justify-center border-x border-stone-400 relative"
                     >
                       <div className="w-full border-b border-dashed border-stone-400 absolute" />
-                      <span className="bg-stone-100 px-1 relative z-10 text-stone-600">
+                      <span className="bg-[#F8F7F4] px-1 relative z-10 text-stone-600">
                         {sideWidth.toFixed(2)}m
                       </span>
                     </div>
@@ -743,7 +968,7 @@ export default function Visualizer({
               ) : (
                 <div className="w-full flex items-center justify-center border-x border-stone-400 text-[11px] font-mono text-stone-700 mb-1.5 relative">
                   <div className="w-full border-b border-stone-400 absolute" />
-                  <span className="bg-stone-100 px-2 relative z-10 font-semibold">
+                  <span className="bg-[#F8F7F4] px-2 relative z-10 font-semibold">
                     Lebar Dinding: {lebarValid} m
                   </span>
                 </div>
@@ -754,19 +979,22 @@ export default function Visualizer({
           <div className="w-full flex items-stretch justify-center relative">
             {/* ══════════ VIEWPORT KAMERA INTERIOR 3D ══════════ */}
             <div
+              ref={viewportRef}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerLeave={handlePointerUp}
-              className={`w-full rounded-xl overflow-hidden transition-all duration-300 relative ${
+              className={`w-full rounded-2xl overflow-hidden transition-all duration-300 relative ${
                 is3DMode
-                  ? 'bg-stone-950 shadow-[0_24px_50px_-12px_rgba(0,0,0,0.65)] border-2 border-stone-800 cursor-grab active:cursor-grabbing touch-pan-y'
-                  : 'bg-stone-900 shadow-[0_14px_30px_-10px_rgba(0,0,0,0.3)] border border-stone-300'
+                  ? 'bg-[#141413] shadow-[0_24px_50px_-14px_rgba(20,20,19,0.55)] border border-stone-800 touch-pan-y ' +
+                    (isCompareMode ? 'cursor-ew-resize' : 'cursor-grab active:cursor-grabbing')
+                  : 'bg-stone-900 shadow-[0_14px_30px_-10px_rgba(0,0,0,0.28)] border border-stone-300 ' +
+                    (isCompareMode ? 'cursor-ew-resize' : '')
               }`}
               style={
                 is3DMode
                   ? {
-                      perspective: '420px',
+                      perspective: '440px',
                       perspectiveOrigin: '50% 48%',
                     }
                   : undefined
@@ -801,7 +1029,7 @@ export default function Visualizer({
                         key={lamp}
                         className={`w-8 h-3 rounded-full transition-all duration-300 ${
                           isNight
-                            ? 'bg-amber-200 shadow-[0_0_32px_rgba(251,191,36,1)]'
+                            ? 'bg-amber-200 shadow-[0_0_34px_rgba(251,191,36,1)]'
                             : 'bg-amber-50 shadow-[0_0_16px_rgba(251,191,36,0.75)]'
                         }`}
                       />
@@ -866,7 +1094,7 @@ export default function Visualizer({
                 {/* 4. BIDANG DINDING UTAMA PANEL */}
                 <div
                   className={`w-full ${
-                    isCompact ? 'max-h-[155px]' : 'max-h-[340px] sm:max-h-[390px]'
+                    isCompact ? 'max-h-[155px]' : 'max-h-[350px] sm:max-h-[400px]'
                   } relative bg-stone-200 transition-all duration-300 ${
                     is3DMode ? 'overflow-visible' : 'overflow-hidden'
                   }`}
@@ -876,129 +1104,26 @@ export default function Visualizer({
                   }}
                 >
                   <div className="absolute inset-0 overflow-hidden">
-                    {activeMix ? (
-                      <div
-                        className="w-full h-full relative flex items-center justify-center"
-                        style={{
-                          backgroundImage: `url(${gambarPanel})`,
-                          backgroundRepeat: 'repeat',
-                          backgroundSize: `${lebarPanelPercent}% ${tinggiPanelPercent}%`,
-                          backgroundPosition: 'left bottom',
-                        }}
-                      >
-                        {is3DMode && isOuterWpc && (
-                          <div
-                            className="absolute inset-0 pointer-events-none"
-                            style={{
-                              backgroundImage:
-                                'repeating-linear-gradient(90deg, rgba(0,0,0,0.34) 0px, transparent 3px, rgba(255,255,255,0.12) 6px, rgba(0,0,0,0.34) 11px)',
-                            }}
-                          />
-                        )}
-
+                    {isCompareMode && !isCompact ? (
+                      <>
+                        {/* Lapisan Dasar: Dinding Cat Polos ("BEFORE") */}
                         <div
-                          className={`relative transition-all duration-500 ${
-                            is3DMode
-                              ? 'shadow-[0_14px_28px_rgba(0,0,0,0.72)]'
-                              : 'shadow-[0_10px_28px_rgba(0,0,0,0.55)]'
-                          } ${
-                            isFrameMode
-                              ? `${useListH ? 'ring-[3px] sm:ring-[4px]' : 'ring-2'} ${listHStyle.ringClass}`
-                              : `${useListH ? 'border-x-[3px] sm:border-x-[4px]' : 'border-x-2'} ${listHStyle.borderClass}`
-                          }`}
+                          className="absolute inset-0"
+                          style={{ background: sideWallPalette.plainWallBg }}
+                        />
+
+                        {/* Lapisan Terpotong: Dinding Terpasang Panel ("AFTER") */}
+                        <div
+                          className="absolute inset-0"
                           style={{
-                            width: `${centerWidthPct}%`,
-                            height: `${centerHeightPct}%`,
-                            backgroundImage: `url(${centerProduct.gambar2D})`,
-                            backgroundRepeat: 'repeat',
-                            backgroundSize: `${centerTileWidthPct}% ${centerTileHeightPct}%`,
-                            backgroundPosition: 'center bottom',
+                            clipPath: `inset(0 0 0 ${compareSplitPct}%)`,
                           }}
                         >
-                          {is3DMode && isCenterWpc && (
-                            <div
-                              className="absolute inset-0 pointer-events-none"
-                              style={{
-                                backgroundImage:
-                                  'repeating-linear-gradient(90deg, rgba(0,0,0,0.36) 0px, transparent 3px, rgba(255,255,255,0.14) 6px, rgba(0,0,0,0.36) 11px)',
-                              }}
-                            />
-                          )}
-
-                          <div
-                            className="absolute inset-0 pointer-events-none"
-                            style={{
-                              background:
-                                'linear-gradient(125deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.02) 45%, rgba(0,0,0,0.14) 100%)',
-                            }}
-                          />
+                          {renderPanelSurface()}
                         </div>
-                      </div>
-                    ) : gambarPanel ? (
-                      <div
-                        className="w-full h-full relative"
-                        style={{
-                          backgroundImage: `url(${gambarPanel})`,
-                          backgroundRepeat: 'repeat',
-                          backgroundSize: `${lebarPanelPercent}% ${tinggiPanelPercent}%`,
-                          backgroundPosition: 'left bottom',
-                        }}
-                      >
-                        {is3DMode && isOuterWpc && (
-                          <div
-                            className="absolute inset-0 pointer-events-none"
-                            style={{
-                              backgroundImage:
-                                'repeating-linear-gradient(90deg, rgba(0,0,0,0.34) 0px, transparent 3px, rgba(255,255,255,0.12) 6px, rgba(0,0,0,0.34) 11px)',
-                            }}
-                          />
-                        )}
-
-                        {verticalSeams.map(({ pos, nomor }) => (
-                          <div
-                            key={nomor}
-                            className="absolute top-0 bottom-0 pointer-events-none"
-                            style={{ left: `${pos}%` }}
-                          >
-                            <div className="w-[1px] h-full bg-black/30" />
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
-
-                    {/* Animasi List L / Siku WPC */}
-                    <div
-                      className={`absolute inset-y-0 left-0 z-15 pointer-events-none transition-all duration-500 bg-gradient-to-r from-amber-900/95 via-amber-700/85 to-transparent ${
-                        useListLWpc ? 'w-2 opacity-100' : 'w-0 opacity-0'
-                      }`}
-                    />
-                    <div
-                      className={`absolute inset-y-0 right-0 z-15 pointer-events-none transition-all duration-500 bg-gradient-to-l from-amber-900/95 via-amber-700/85 to-transparent ${
-                        useListLWpc ? 'w-2 opacity-100' : 'w-0 opacity-0'
-                      }`}
-                    />
-
-                    {/* Garis Sambungan Horizontal (> 2.9m) */}
-                    {isTinggiLebih && (
-                      <div
-                        className="absolute left-0 right-0 pointer-events-none z-15 flex items-center"
-                        style={{ bottom: `${horizontalSeamPosBottom}%` }}
-                      >
-                        <div
-                          className={`transition-all duration-500 ${
-                            useListH
-                              ? `w-full h-[3px] sm:h-[4px] ${listHStyle.barClass}`
-                              : 'w-full border-b border-dashed border-amber-400/90'
-                          }`}
-                        />
-                        {!isCompact && (
-                          <span className="ml-2 -mt-5 bg-stone-900/90 text-amber-300 text-[9px] font-semibold px-2 py-0.5 rounded backdrop-blur-xs shadow-xs whitespace-nowrap">
-                            {useListH
-                              ? `List H ${listHColor} (${tinggiPanelMeter}m)`
-                              : `Sambungan (${tinggiPanelMeter}m)`}
-                          </span>
-                        )}
-                      </div>
+                      </>
+                    ) : (
+                      renderPanelSurface()
                     )}
 
                     {/* Layer Bukaan Dinding (Pintu / Jendela) */}
@@ -1329,6 +1454,76 @@ export default function Visualizer({
                   </>
                 )}
               </div>
+
+              {/* ═══ OVERLAY HOTSPOT PIN MATERIAL (INSPIRASI SHOWROOM CONCEPT WALLS) ═══ */}
+              {!isCompact && showHotspots && (
+                <div className="absolute inset-0 pointer-events-none z-30">
+                  {/* Pin 1: Produk Utama / Bingkai */}
+                  <div
+                    className="absolute left-3.5 top-3.5 flex items-center gap-2 bg-stone-950/85 backdrop-blur-md text-white pl-1.5 pr-3 py-1.5 rounded-full border border-white/15 shadow-lg"
+                  >
+                    <img
+                      src={activeProduct.gambar2D}
+                      alt={activeProduct.motif}
+                      className="w-7 h-7 rounded-full object-cover ring-2 ring-amber-400 shrink-0"
+                    />
+                    <div className="leading-tight">
+                      <p className="text-[10px] font-bold text-white truncate max-w-[110px]">
+                        {activeProduct.motif}
+                      </p>
+                      <p className="text-[9px] text-amber-300 font-mono">
+                        {formatRupiahRingkas(activeProduct.harga)}/{activeProduct.satuan}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Pin 2: Produk Tengah (Jika Mode Mix Aktif) */}
+                  {activeMix && centerProduct && (
+                    <div
+                      className="absolute right-3.5 top-3.5 flex items-center gap-2 bg-stone-950/85 backdrop-blur-md text-white pl-1.5 pr-3 py-1.5 rounded-full border border-amber-400/35 shadow-lg"
+                    >
+                      <img
+                        src={centerProduct.gambar2D}
+                        alt={centerProduct.motif}
+                        className="w-7 h-7 rounded-full object-cover ring-2 ring-emerald-400 shrink-0"
+                      />
+                      <div className="leading-tight">
+                        <p className="text-[10px] font-bold text-white truncate max-w-[110px]">
+                          {centerProduct.motif}
+                        </p>
+                        <p className="text-[9px] text-emerald-300 font-mono">
+                          {formatRupiahRingkas(centerProduct.harga)}/{centerProduct.satuan}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* ═══ OVERLAY GARIS GESER BEFORE / AFTER ═══ */}
+              {!isCompact && isCompareMode && (
+                <div className="absolute inset-0 pointer-events-none z-30">
+                  {/* Badge Kiri: BEFORE */}
+                  <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-white/90 text-stone-800 text-[10px] font-extrabold tracking-wider uppercase shadow-sm border border-stone-200">
+                    Before · Cat Polos
+                  </span>
+
+                  {/* Badge Kanan: AFTER */}
+                  <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-lg bg-emerald-600/95 text-white text-[10px] font-extrabold tracking-wider uppercase shadow-sm">
+                    After · {activeProduct.kode}
+                  </span>
+
+                  {/* Garis Pembatas Vertikal */}
+                  <div
+                    style={{ left: `${compareSplitPct}%` }}
+                    className="absolute top-0 bottom-0 -translate-x-1/2 w-[2px] bg-white shadow-[0_0_12px_rgba(0,0,0,0.8)] flex items-center justify-center"
+                  >
+                    <div className="w-8 h-8 rounded-full bg-white text-stone-900 shadow-lg border-2 border-stone-900 flex items-center justify-center text-xs font-black">
+                      ⇄
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Garis Dimensi Tinggi Sisi Kanan Luar (Mode 2D Desktop) */}
@@ -1336,7 +1531,7 @@ export default function Visualizer({
               <div className="hidden sm:flex flex-col items-center justify-center pl-2 text-[11px] font-mono text-stone-700 shrink-0">
                 <div className="h-full border-y border-stone-400 flex items-center justify-center relative px-1">
                   <div className="h-full border-r border-stone-400 absolute" />
-                  <span className="bg-stone-100 py-1 px-1 relative z-10 font-semibold [writing-mode:vertical-rl] rotate-180">
+                  <span className="bg-[#F8F7F4] py-1 px-1 relative z-10 font-semibold [writing-mode:vertical-rl] rotate-180">
                     Tinggi: {tinggiValid} m
                   </span>
                 </div>
@@ -1346,17 +1541,19 @@ export default function Visualizer({
 
           {/* Keterangan Ringkas di Bawah Lantai */}
           {!isCompact && (
-            <div className="w-full flex flex-wrap items-center justify-between text-[11px] text-stone-500 mt-2 px-1 gap-2">
+            <div className="w-full flex flex-wrap items-center justify-between text-[11px] text-stone-500 mt-2.5 px-1 gap-2">
               <span>
-                Bidang: <strong className="text-stone-700">{lebarValid}m × {tinggiValid}m</strong>
+                Bidang: <strong className="text-stone-800">{lebarValid}m × {tinggiValid}m</strong>
                 {openings.length > 0 && <> · {openings.length} Bukaan</>}
                 {isFrameMode && (
                   <> · Bingkai Sisi {sideWidth.toFixed(2)}m · Atas/Bawah {topBottomHeight.toFixed(2)}m</>
                 )}
               </span>
               <span className="text-stone-400 hidden sm:inline">
-                {is3DMode
-                  ? '*Geser gambar 3D atau ubah cat samping & suasana lampu di atas'
+                {isCompareMode
+                  ? '*Geser garis tengah ke kiri/kanan untuk membandingkan Before & After'
+                  : is3DMode
+                  ? '*Ilustrasi pencahayaan ruangan · Geser layar untuk ubah sudut'
                   : '*Simulasi pencahayaan & skala proporsional'}
               </span>
             </div>
