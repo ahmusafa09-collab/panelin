@@ -423,7 +423,7 @@ export default function Visualizer({
   const credenzaHeightPct = Math.min((0.42 / safeTinggi) * 100, 22);
   const credenzaDepth3D = 42;
 
-  // Ukuran standar Kasur Queen (1.6m x tinggi sandaran 1.05m) & Nakas (0.45m)
+  // Ukuran standar Kasur Queen (1.6m x tinggi sandaran 1.05m) & Nakas (0.45m x 0.52m)
   const bedWidthPct = Math.min((1.6 / safeLebar) * 100, 64);
   const headboardHeightPct = Math.min((1.05 / safeTinggi) * 100, 46);
   const nightstandWidthPct = Math.min((0.45 / safeLebar) * 100, 18);
@@ -1248,20 +1248,18 @@ export default function Visualizer({
                         className="flex flex-col items-center shrink-0"
                         style={{
                           width: `${nightstandWidthPct}%`,
+                          height: `${nightstandHeightPct}%`,
                           ...(is3DMode ? { transform: 'translateZ(18px)' } : {}),
                         }}
                       >
-                        <div className="relative flex flex-col items-center mb-0.5">
+                        <div className="relative flex flex-col items-center mb-0.5 -mt-5 shrink-0">
                           {isNight && (
                             <div className="absolute -inset-3 bg-amber-300/60 blur-md rounded-full" />
                           )}
                           <div className="w-3.5 h-3 bg-amber-100 rounded-t-sm border border-amber-300/80 relative z-10" />
                           <div className="w-1 h-2 bg-stone-700" />
                         </div>
-                        <div
-                          className="w-full min-h-[22px] bg-gradient-to-b from-stone-800 to-stone-950 rounded-t-xs border-t border-stone-600 shadow-md"
-                          style={{ height: `${nightstandHeightPct}px` }}
-                        />
+                        <div className="w-full flex-1 min-h-[22px] bg-gradient-to-b from-stone-800 to-stone-950 rounded-t-xs border-t border-stone-600 shadow-md" />
                       </div>
 
                       {/* Ranjang 3D / 2D dengan Ukuran Tetap Proporsional */}
@@ -1348,20 +1346,18 @@ export default function Visualizer({
                         className="flex flex-col items-center shrink-0"
                         style={{
                           width: `${nightstandWidthPct}%`,
+                          height: `${nightstandHeightPct}%`,
                           ...(is3DMode ? { transform: 'translateZ(18px)' } : {}),
                         }}
                       >
-                        <div className="relative flex flex-col items-center mb-0.5">
+                        <div className="relative flex flex-col items-center mb-0.5 -mt-5 shrink-0">
                           {isNight && (
                             <div className="absolute -inset-3 bg-amber-300/60 blur-md rounded-full" />
                           )}
                           <div className="w-3.5 h-3 bg-amber-100 rounded-t-sm border border-amber-300/80 relative z-10" />
                           <div className="w-1 h-2 bg-stone-700" />
                         </div>
-                        <div
-                          className="w-full min-h-[22px] bg-gradient-to-b from-stone-800 to-stone-950 rounded-t-xs border-t border-stone-600 shadow-md"
-                          style={{ height: `${nightstandHeightPct}px` }}
-                        />
+                        <div className="w-full flex-1 min-h-[22px] bg-gradient-to-b from-stone-800 to-stone-950 rounded-t-xs border-t border-stone-600 shadow-md" />
                       </div>
                     </div>
                   )}
